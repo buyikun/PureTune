@@ -37,6 +37,7 @@
     <PackageReference Include="ManagedBass" Version="4.0.2" />
     <PackageReference Include="ManagedBass.Mix" Version="4.0.2" />
     <PackageReference Include="QRCoder" Version="1.6.0" />
+    <PackageReference Include="Jint" Version="4.16.0" />
   </ItemGroup>
 
 </Project>

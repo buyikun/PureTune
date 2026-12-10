@@ -68,6 +68,7 @@ public partial class MainWindow : Window
     private readonly AudioPlayerService _player = new();
     private readonly ImageCacheService _imageCache = new();
     private readonly QQMusicApiClient _qq = new();
+    private readonly CatalogSearchService _catalogSearch = new(_api, _qq);
     private readonly GDStudioMusicService _gdStudio = new();
     private readonly HuibqResolverService _lxResolver = new();
     private readonly Dictionary<string, FavoriteSyncRecord> _favoriteSyncMap =
@@ -747,7 +748,7 @@ public partial class MainWindow : Window
     {
         if (_initializingSettings || LxCatalogSourceCombo?.SelectedValue is not string source)
             return;
-        if (source != "all" && !GDStudioMusicService.Sources.Contains(source, StringComparer.Ordinal))
+        if (source != "all" && !CatalogSearchService.Sources.Contains(source, StringComparer.Ordinal))
             return;
         _settings.LxCatalogSource = source;
         _settings.LxCatalogModeConfigured = true;
@@ -3135,12 +3136,6 @@ public partial class MainWindow : Window
 
     private async Task ExecuteSearchKeywordAsync(string kw)
     {
-        if (!_settings.UseLxResolver)
-        {
-            ShowToast("请先在设置中启用洛雪主曲库与播放");
-            return;
-        }
-
         _searchCts?.Cancel();
         _searchCts?.Dispose();
         var cts = _searchCts = new CancellationTokenSource();
@@ -3153,7 +3148,7 @@ public partial class MainWindow : Window
         var viewKey = $"lx_search_{catalog}_{kw}";
         _activeViewKey = viewKey;
         UpdateNavIndicators();
-        string catalogLabel = catalog == "all" ? "混合音源" : GDStudioMusicService.SourceDisplayName(catalog);
+        string catalogLabel = catalog == "all" ? "混合" : CatalogSearchService.DisplayName(catalog);
         ShowTrackView($"搜索：{kw}", $"正在检索洛雪兼容曲库 · {catalogLabel}...");
         PlaylistFilterBorder.Visibility = Visibility.Collapsed;
 
@@ -3162,27 +3157,15 @@ public partial class MainWindow : Window
         int loadingGen = BeginLoading("正在搜索...");
         try
         {
-            string[] sourceIds = catalog == "all" ? GDStudioMusicService.Sources.ToArray() : [catalog];
-            var resultBatches = await Task.WhenAll(sourceIds.Select(async source =>
-            {
-                try { return await _gdStudio.SearchSongsAsync(source, kw, 5, ct); }
-                catch (Exception ex)
-                {
-                    DiagnosticLogger.Info("LXCatalog", $"Search failed for {source}: {ex.Message}");
-                    return new List<TrackItem>();
-                }
-            }));
-            var tracks = resultBatches.SelectMany(batch => batch)
-                .GroupBy(track => track.CatalogTrackKey, StringComparer.Ordinal)
-                .Select(group => group.First())
-                .ToList();
+            var (tracks, errors) = await _catalogSearch.SearchAsync(catalog, kw, 10, ct);
+            foreach (var error in errors) DiagnosticLogger.Info("CatalogSearch", error);
             if (tracks.Count == 0)
-                ShowToast("没有搜索到歌曲；可试试切换曲库来源或检查网络");
+                ShowToast(errors.Count > 0 ? string.Join("；", errors) : "没有搜索到歌曲");
             if (ct.IsCancellationRequested || _activeViewKey != viewKey) return;
 
             SearchArtistsSection.Visibility = Visibility.Collapsed;
             SearchArtistsList.ItemsSource = null;
-            ViewSubtitleText.Text = $"{catalogLabel} · 找到 {tracks.Count} 首相关歌曲";
+            ViewSubtitleText.Text = $"{catalogLabel} · 找到 {tracks.Count} 首相关歌曲" + (errors.Count > 0 ? $" · 部分来源失败：{string.Join("；", errors)}" : "");
             ReplaceCurrentTracks(tracks, animateReveal: true);
         }
         catch (OperationCanceledException) { }
