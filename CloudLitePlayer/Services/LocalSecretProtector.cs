@@ -79,4 +79,36 @@ public static class LocalSecretProtector
         }
         finally { Marshal.FreeHGlobal(input.Data); }
     }
+
+    public static byte[] ProtectBytes(byte[] value)
+    {
+        if (value.Length == 0) return [];
+        var input = new DataBlob { Length = value.Length, Data = Marshal.AllocHGlobal(value.Length) };
+        Marshal.Copy(value, 0, input.Data, value.Length);
+        try
+        {
+            if (!CryptProtectData(ref input, "PureTune LX source scripts", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero,
+                    CryptProtectUiForbidden, out var output))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            try { var result = new byte[output.Length]; Marshal.Copy(output.Data, result, 0, output.Length); return result; }
+            finally { if (output.Data != IntPtr.Zero) LocalFree(output.Data); }
+        }
+        finally { Marshal.FreeHGlobal(input.Data); }
+    }
+
+    public static byte[] UnprotectBytes(byte[] value)
+    {
+        if (value.Length == 0) return [];
+        var input = new DataBlob { Length = value.Length, Data = Marshal.AllocHGlobal(value.Length) };
+        Marshal.Copy(value, 0, input.Data, value.Length);
+        try
+        {
+            if (!CryptUnprotectData(ref input, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero,
+                    CryptProtectUiForbidden, out var output))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            try { var result = new byte[output.Length]; Marshal.Copy(output.Data, result, 0, output.Length); return result; }
+            finally { if (output.Data != IntPtr.Zero) LocalFree(output.Data); }
+        }
+        finally { Marshal.FreeHGlobal(input.Data); }
+    }
 }
