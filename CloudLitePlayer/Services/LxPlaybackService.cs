@@ -22,11 +22,16 @@ public sealed class LxPlaybackService
         _ => ["320k", "128k"]
     };
 
-    public async Task<(string? Url, string? ActualQuality, string? Error, IReadOnlyList<LxPlaybackAttempt> Attempts)> ResolveAsync(TrackItem track, string quality, CancellationToken ct)
+    public async Task<(string? Url, string? ActualQuality, string? Error, IReadOnlyList<LxPlaybackAttempt> Attempts)> ResolveAsync(TrackItem track, string quality, CancellationToken ct, string? startAfterScript = null)
     {
         var candidates = _scripts.Where(x => x.Metadata.Enabled && x.Metadata.Sources.Contains(track.LXSourceId, StringComparer.Ordinal))
             .OrderBy(x => x.Metadata.Order).ToArray();
         if (candidates.Length == 0) return (null, null, "请先在设置中添加洛雪音源", []);
+        if (!string.IsNullOrWhiteSpace(startAfterScript) && candidates.Length > 1)
+        {
+            int index = Array.FindIndex(candidates, x => x.Metadata.Id == startAfterScript);
+            if (index >= 0) candidates = candidates.Skip(index + 1).Concat(candidates.Take(index + 1)).ToArray();
+        }
         var attempts = new List<LxPlaybackAttempt>();
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(25);
         foreach (var source in candidates)
@@ -42,6 +47,7 @@ public sealed class LxPlaybackService
                 try
                 {
                     var url = await _resolve(source, track, requested, budget.Token).WaitAsync(budget.Token).ConfigureAwait(false);
+                    attempts.Add(new LxPlaybackAttempt(source.Metadata.Name, url, $"命中音质：{requested}"));
                     return (url, requested, null, attempts);
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)

@@ -4027,6 +4027,8 @@ public partial class MainWindow : Window
     private (long Id, AudioQuality Quality, string Url, AudioQuality? ActualQuality, DateTime At)? _prefetchedUrl;
     private long _actualQualityTrackId;
     private AudioQuality? _actualTrackQuality;
+    private string? _actualLxScriptId;
+    private string? _actualLxScriptName;
 
     private async Task<(string? Url, AudioQuality? ActualQuality, string? Error)> ResolvePlayUrlAsync(TrackItem track, AudioQuality quality, CancellationToken ct)
     {
@@ -4086,10 +4088,46 @@ public partial class MainWindow : Window
         {
             string requested = quality switch { AudioQuality.Standard => "128k", AudioQuality.ExHigh => "320k", AudioQuality.Lossless => "flac", _ => "flac24bit" };
             var (url, actual, error, attempts) = await _lxPlayback.ResolveAsync(track, requested, ct);
+            var hit = attempts.LastOrDefault(x => x.Url != null);
+            _actualLxScriptName = hit?.ScriptName;
+            _actualLxScriptId = hit == null ? null : _lxScripts.Scripts.FirstOrDefault(s => s.Metadata.Name == hit.ScriptName)?.Metadata.Id;
             var actualQuality = actual switch { "128k" => AudioQuality.Standard, "320k" => AudioQuality.ExHigh, "flac" => AudioQuality.Lossless, "flac24bit" => AudioQuality.HiRes, _ => (AudioQuality?)null };
+            if (error != null && attempts.Count > 0)
+                error += "：" + string.Join("；", attempts.Select(a => $"{a.ScriptName} {a.Error}"));
             return (url, actualQuality, error);
         }
         catch (Exception ex) { DiagnosticLogger.Info("LXScript", $"脚本解析失败：{ex.GetType().Name}"); return (null, null, "洛雪音源解析失败"); }
+    }
+
+    private async void SwitchPlaybackSource_Click(object sender, RoutedEventArgs e)
+    {
+        if (_player.CurrentTrack is not TrackItem track || string.IsNullOrWhiteSpace(track.LXSourceId))
+        { ShowToast("当前歌曲不支持切换洛雪音源"); return; }
+        var available = _lxScripts.Scripts.Where(s => s.Metadata.Enabled && s.Metadata.Sources.Contains(track.LXSourceId, StringComparer.Ordinal)).ToArray();
+        if (available.Length < 2) { ShowToast("当前平台至少需要两个已启用音源才能切换"); return; }
+        var cts = _playTrackCts;
+        if (cts == null || cts.IsCancellationRequested) return;
+        var resumeAt = _player.Position;
+        var wasPlaying = _player.IsPlaying;
+        try
+        {
+            var (url, quality, error, attempts) = await _lxPlayback.ResolveAsync(track,
+                GetPreferredQuality(track.Source) switch { AudioQuality.Standard => "128k", AudioQuality.ExHigh => "320k", AudioQuality.Lossless => "flac", _ => "flac24bit" },
+                cts.Token, _actualLxScriptId);
+            if (cts.IsCancellationRequested || _player.CurrentTrack?.Id != track.Id) return;
+            if (string.IsNullOrWhiteSpace(url))
+            { ShowToast(error + (attempts.Count > 0 ? "：" + string.Join("；", attempts.Select(a => $"{a.ScriptName} {a.Error}")) : "")); return; }
+            var hit = attempts.LastOrDefault(a => a.Url != null);
+            _actualLxScriptName = hit?.ScriptName;
+            _actualLxScriptId = hit == null ? null : available.FirstOrDefault(s => s.Metadata.Name == hit.ScriptName)?.Metadata.Id;
+            _actualQualityTrackId = track.Id;
+            _actualTrackQuality = quality switch { "128k" => AudioQuality.Standard, "320k" => AudioQuality.ExHigh, "flac" => AudioQuality.Lossless, "flac24bit" => AudioQuality.HiRes, _ => null };
+            _player.SwitchQualityKeepingPosition(track, url, resumeAt, wasPlaying);
+            UpdateQualityBadgeTexts();
+            ShowToast($"已切换到{_actualLxScriptName ?? "新音源"} · {_actualTrackQuality?.ToBadgeText(track.Source) ?? "音质未知"}");
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { ShowToast($"切换音源失败：{ex.Message}"); }
     }
 
     private async Task PlayTrackAsync(TrackItem track)
@@ -5441,8 +5479,8 @@ public partial class MainWindow : Window
 
         BigQualityBadge.Content = displayQuality.ToBadgeText(badgeSource);
         BigQualityBadge.ToolTip = displayQuality < targetQuality
-            ? $"目标音质：{targetQuality.ToBadgeText(badgeSource)} · 当前账号/曲目实际播放：{displayQuality.ToBadgeText(badgeSource)}（点击切换）"
-            : $"当前播放音质：{displayQuality.ToBadgeText(badgeSource)}（点击切换）";
+            ? $"命中音源：{_actualLxScriptName ?? "官方"} · 目标音质：{targetQuality.ToBadgeText(badgeSource)} · 实际播放：{displayQuality.ToBadgeText(badgeSource)}（点击切换）"
+            : $"命中音源：{_actualLxScriptName ?? "官方/未知"} · 当前播放音质：{displayQuality.ToBadgeText(badgeSource)}（点击切换）";
     }
 
     private void QualityBtn_Click(object sender, RoutedEventArgs e)
