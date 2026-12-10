@@ -344,6 +344,7 @@ public partial class MainWindow : Window
         LxCatalogSourceCombo.SelectedValue = _settings.LxCatalogSource;
         NeteasePlaybackCombo.SelectedValue = _settings.NeteasePlaybackMode;
         QQPlaybackCombo.SelectedValue = _settings.QQPlaybackMode;
+        ReportPlaybackCheckBox.IsChecked = _settings.ReportPlaybackToSource;
         LxScriptsList.ItemsSource = _lxScripts.Scripts.Select(x => x.Metadata).ToList();
         UpdateHomeFilterVisuals();
         _player.Quality = _settings.Quality;
@@ -6962,10 +6963,7 @@ public partial class MainWindow : Window
         if (_scrobbledTrackId == track.Id)
             return;
         _scrobbledTrackId = track.Id;
-        // 只有网易云曲目才上报听歌记录，QQ 音乐的 id 对网易云无意义
-        if (!string.IsNullOrWhiteSpace(track.LXSourceId) || track.Source != MusicSource.Netease)
-            return;
-        _ = _api.ScrobbleTrackAsync(track.Id, _currentSourcePlaylistId, playedSeconds);
+        ReportTrackToSource(track, playedSeconds);
     }
 
     private void ReportCurrentTrackDurationIfNeeded()
@@ -6978,9 +6976,23 @@ public partial class MainWindow : Window
         if (secs >= 15)
         {
             _scrobbledTrackId = prev.Id;
-            if (!string.IsNullOrWhiteSpace(prev.LXSourceId) || prev.Source != MusicSource.Netease)
-                return;
-            _ = _api.ScrobbleTrackAsync(prev.Id, _currentSourcePlaylistId, secs);
+            ReportTrackToSource(prev, secs);
+        }
+    }
+
+    private void ReportTrackToSource(TrackItem track, int playedSeconds)
+    {
+        if (!_settings.ReportPlaybackToSource || playedSeconds < 15) return;
+        string source = string.IsNullOrEmpty(track.LXSourceId) ? (track.Source == MusicSource.QQ ? "tx" : "wy") : track.LXSourceId;
+        if (source == "wy" && _api.CurrentUser.IsLoggedIn)
+        {
+            long id = long.TryParse(track.LXTrackId, out var lxId) ? lxId : track.Id;
+            _ = _api.ScrobbleTrackAsync(id, _currentSourcePlaylistId, playedSeconds);
+        }
+        else if (source == "tx" && _qq.HasCookie)
+        {
+            // QQ 客户端中目前只核实到 PlayRecentlyRead.GetPlayRecentlyInfo 与 SoundPowerSvr.QueryLevelDetailPage 读取接口，没有可信写入接口。
+            DiagnosticLogger.Info("Scrobble", "QQ 播放上报暂未实现：未找到可核实的官方写入接口");
         }
     }
 
@@ -6992,12 +7004,21 @@ public partial class MainWindow : Window
         {
             var prev = _player.CurrentTrack;
             int secs = (int)_player.Position.TotalSeconds;
-            if (prev != null && string.IsNullOrWhiteSpace(prev.LXSourceId) && prev.Source == MusicSource.Netease && _scrobbledTrackId != prev.Id && secs >= 15)
+            if (prev != null && _scrobbledTrackId != prev.Id && secs >= 15)
             {
                 _scrobbledTrackId = prev.Id;
-                long sourceId = _currentSourcePlaylistId;
-                var flush = Task.Run(() => _api.ScrobbleTrackAsync(prev.Id, sourceId, secs));
-                flush.Wait(TimeSpan.FromMilliseconds(800));
+                if (_settings.ReportPlaybackToSource)
+                {
+                    string source = string.IsNullOrEmpty(prev.LXSourceId) ? (prev.Source == MusicSource.QQ ? "tx" : "wy") : prev.LXSourceId;
+                    if (source == "wy" && _api.CurrentUser.IsLoggedIn)
+                    {
+                        long id = long.TryParse(prev.LXTrackId, out var lxId) ? lxId : prev.Id;
+                        var flush = Task.Run(() => _api.ScrobbleTrackAsync(id, _currentSourcePlaylistId, secs));
+                        flush.Wait(TimeSpan.FromMilliseconds(800));
+                    }
+                    else if (source == "tx" && _qq.HasCookie)
+                        DiagnosticLogger.Info("Scrobble", "QQ 播放上报暂未实现：未找到可核实的官方写入接口");
+                }
             }
         }
         catch { }
