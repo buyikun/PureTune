@@ -6,11 +6,12 @@ using System.Text.Json;
 namespace CloudLitePlayer.Services;
 
 /// <summary>Stores script source and origin only as user-scoped DPAPI ciphertext.</summary>
-public sealed class LxScriptStore
+public sealed class LxScriptStore : IDisposable
 {
     private static readonly string DataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CloudLitePlayer", "lx-sources.dat");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
     private readonly List<LxScriptDefinition> _scripts = [];
+    private readonly Dictionary<string, LxScriptRuntime> _runtimes = new(StringComparer.Ordinal);
     public IReadOnlyList<LxScriptDefinition> Scripts => _scripts.OrderBy(x => x.Metadata.Order).ToArray();
 
     public LxScriptStore() => Load();
@@ -37,17 +38,19 @@ public sealed class LxScriptStore
 
     private LxScriptDefinition Add(string script, string sourceUrl, string? fallbackName = null)
     {
-        using var runtime = new LxScriptRuntime(script, fallbackName);
+        var runtime = new LxScriptRuntime(script, fallbackName);
         var metadata = runtime.Metadata;
         metadata.Order = _scripts.Count;
         var definition = new LxScriptDefinition(metadata, script, sourceUrl);
         _scripts.Add(definition);
+        _runtimes[metadata.Id] = runtime;
         Save();
         return definition;
     }
 
     public void SetEnabled(string id, bool enabled) { Find(id).Metadata.Enabled = enabled; Save(); }
-    public void Remove(string id) { _scripts.RemoveAll(x => x.Metadata.Id == id); Save(); }
+    public void Remove(string id) { if (_runtimes.Remove(id, out var runtime)) runtime.Dispose(); _scripts.RemoveAll(x => x.Metadata.Id == id); Save(); }
+    public LxScriptRuntime GetRuntime(string id) => _runtimes.TryGetValue(id, out var runtime) ? runtime : throw new InvalidOperationException("音源尚未初始化");
     public void Move(string id, int delta)
     {
         var ordered = _scripts.OrderBy(x => x.Metadata.Order).ToList();
@@ -75,7 +78,7 @@ public sealed class LxScriptStore
             var entries = JsonSerializer.Deserialize<ProtectedDefinition[]>(raw) ?? [];
             foreach (var item in entries)
             {
-                try { using var runtime = new LxScriptRuntime(item.Script, item.Metadata.Name); _scripts.Add(new LxScriptDefinition(item.Metadata, item.Script, item.SourceUrl)); }
+                try { var runtime = new LxScriptRuntime(item.Script, item.Metadata.Name); _scripts.Add(new LxScriptDefinition(item.Metadata, item.Script, item.SourceUrl)); _runtimes[item.Metadata.Id] = runtime; }
                 catch (Exception ex) { DiagnosticLogger.Info("LXScript", $"已跳过无法加载的音源：{ex.GetType().Name}"); }
             }
             Array.Clear(raw);
@@ -83,4 +86,5 @@ public sealed class LxScriptStore
         catch (Exception ex) { DiagnosticLogger.Info("LXScript", $"本地音源数据无法解密或读取：{ex.GetType().Name}"); }
     }
     private sealed record ProtectedDefinition(LxScriptMetadata Metadata, string Script, string SourceUrl);
+    public void Dispose() { foreach (var runtime in _runtimes.Values) runtime.Dispose(); _runtimes.Clear(); }
 }

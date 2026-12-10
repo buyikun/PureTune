@@ -1,0 +1,49 @@
+using CloudLitePlayer.Models;
+
+namespace CloudLitePlayer.Services;
+
+public sealed class LxPlaybackService(LxScriptStore store)
+{
+    public static string[] QualityFallback(string requested) => requested switch
+    {
+        "128k" => ["128k"],
+        "320k" => ["320k", "128k"],
+        "flac" => ["flac", "320k", "128k"],
+        "flac24bit" => ["flac24bit", "flac", "320k", "128k"],
+        _ => ["320k", "128k"]
+    };
+
+    public async Task<(string? Url, string? ActualQuality, string? Error, IReadOnlyList<LxPlaybackAttempt> Attempts)> ResolveAsync(TrackItem track, string quality, CancellationToken ct)
+    {
+        var candidates = store.Scripts.Where(x => x.Metadata.Enabled && x.Metadata.Sources.Contains(track.LXSourceId, StringComparer.Ordinal))
+            .OrderBy(x => x.Metadata.Order).ToArray();
+        if (candidates.Length == 0) return (null, null, "请先在设置中添加洛雪音源", []);
+        var attempts = new List<LxPlaybackAttempt>();
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(25);
+        foreach (var source in candidates)
+        {
+            var runtime = store.GetRuntime(source.Metadata.Id);
+            foreach (var requested in QualityFallback(quality))
+            {
+                if (!source.Metadata.Qualitys.Contains(requested, StringComparer.Ordinal)) continue;
+                ct.ThrowIfCancellationRequested();
+                var remaining = deadline - DateTime.UtcNow;
+                if (remaining <= TimeSpan.Zero) break;
+                using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                budget.CancelAfter(remaining < TimeSpan.FromSeconds(5) ? remaining : TimeSpan.FromSeconds(5));
+                try
+                {
+                    var url = await runtime.ResolveAsync(track, requested, budget.Token).ConfigureAwait(false);
+                    return (url, requested, null, attempts);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                { attempts.Add(new LxPlaybackAttempt(source.Metadata.Name, null, "解析超时")); }
+                catch (Exception ex)
+                { attempts.Add(new LxPlaybackAttempt(source.Metadata.Name, null, ex.GetType().Name)); }
+            }
+            if (DateTime.UtcNow >= deadline) break;
+        }
+        string detail = attempts.Count == 0 ? "没有音源声明所需音质" : $"已尝试 {attempts.Select(x => x.ScriptName).Distinct().Count()} 个音源";
+        return (null, null, $"洛雪音源解析失败（{detail}）", attempts);
+    }
+}
