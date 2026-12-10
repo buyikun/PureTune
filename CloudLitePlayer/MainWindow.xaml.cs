@@ -6779,7 +6779,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            Process.Start(new ProcessStartInfo("https://github.com/i-han9/PureTune") { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo("https://github.com/buyikun/PureTune") { UseShellExecute = true });
         }
         catch (Exception ex)
         {

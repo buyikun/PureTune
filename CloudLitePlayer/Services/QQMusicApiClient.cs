@@ -9,8 +9,8 @@ namespace CloudLitePlayer.Services;
 
 /// <summary>
 /// 最小可用的 QQ 音乐源：搜索 + 取播放直链。
-/// 说明：QQ 音乐现在要求带登录态（Cookie 里的 uin / qqmusic_key），匿名搜索只会返回空列表，
-/// 免费曲可以拿到 128k 直链，VIP/付费曲服务端会返回 result=104003（purl 为空），此时给出明确提示。
+/// 说明：smartbox_new 搜索可匿名使用；部分账号功能与官方播放出链需要登录 Cookie。
+/// VIP/付费曲在账号无对应权益时会返回无播放地址，此时给出明确提示。
 /// </summary>
 public sealed class QQMusicApiClient : IDisposable
 {

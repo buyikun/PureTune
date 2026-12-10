@@ -141,8 +141,6 @@ public class TrackItem : INotifyPropertyChanged
     public string LXSourceId { get; set; } = string.Empty;
     /// <summary>Provider-native track id returned by the LX-compatible catalog.</summary>
     public string LXTrackId { get; set; } = string.Empty;
-    /// <summary>GD Studio API source namespace used to resolve the direct URL.</summary>
-    public string GDSourceId { get; set; } = string.Empty;
     public string SourceName => !string.IsNullOrWhiteSpace(LXSourceId)
         ? LXSourceId switch
         {
@@ -468,4 +466,3 @@ public class AmbientPalette
     public Color Accent { get; set; } = Color.FromRgb(96, 42, 74);
     public Color DeepBase { get; set; } = Color.FromRgb(14, 14, 20);
 }
-

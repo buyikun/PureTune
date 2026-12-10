@@ -34,10 +34,11 @@ PureTune 是一款专为追求**极致低资源占用、流畅动效与原生质
   - 内置**桌面顶层悬浮歌词**（支持多行滚动与传统单行双模式、透明度与字号调节、以及 Win32 `WS_EX_TRANSPARENT` 鼠标穿透纯展示模式）。
 - **丝滑流畅交互**
   - 60 / 120 / 144 Hz 刷新率自适应，封面异步解码并发限流与按帧分批上屏，列表滚动与封面加载不掉帧。
-- **洛雪兼容多源曲库与账号收藏同步**
-  - 搜索栏可在混合、网易云、酷我、QQ 音乐、酷狗、咪咕目录间选择；曲库与登录账号相互独立，保持 PureTune 原生外观与播放界面。
-  - 支持登录网易云和 QQ 音乐账号；开启后可将洛雪目录中的歌曲按名称、歌手和曲长匹配，并同步到两个账号的“我喜欢”。匹配不确定时不写入；取消收藏只撤回本应用记录为自行添加的收藏，保留用户原有收藏。
-  - 播放目录与播放地址由用户选定的洛雪兼容服务提供；服务可用性随第三方接口变化。Huibq 解析器为可选项，服务凭据仅本机配置并使用 Windows DPAPI 保护。
+- **内置五平台搜索与用户自选洛雪音源**
+  - 搜索栏支持混合、网易云、酷我、QQ 音乐、酷狗、咪咕；混合搜索并行查询五个平台，账号登录不影响搜索。
+  - 用户可添加多个洛雪 `.js` 音源（URL 或本地文件），设置启用状态和优先级。音源脚本原文及来源 URL 使用当前 Windows 用户的 DPAPI 加密保存在 `%AppData%\CloudLitePlayer\lx-sources.dat`；播放解析在本机 Jint 沙箱运行。
+  - 网易云和 QQ 登录只用于收藏同步、每日推荐、可选官方账号出链与播放上报。收藏按名称、歌手和曲长匹配；取消收藏只撤回本应用记录为自行添加的收藏。
+  - 搜索与播放失败会明确提示。脚本播放需要用户自行添加适配平台的音源；官方播放模式遵循账号权益，不自动绕过会员权限。
 
 ---
 
@@ -61,7 +62,7 @@ PureTune 是一款专为追求**极致低资源占用、流畅动效与原生质
 
 ### 编译与运行
 ```powershell
-git clone https://github.com/i-han9/PureTune.git
+git clone https://github.com/buyikun/PureTune.git
 cd PureTune
 dotnet build CloudLitePlayer/CloudLitePlayer.csproj -c Release
 dotnet run --project CloudLitePlayer/CloudLitePlayer.csproj -c Release
@@ -106,10 +107,11 @@ dotnet publish CloudLitePlayer/CloudLitePlayer.csproj -c Release -r win-x64 --se
      - **BASS / BASSmix / BASSFLAC**（© Un4seen Developments Ltd.）：原生音频解码与混音动态库，遵循 [Un4seen BASS 许可条款](https://www.un4seen.com/bass.html)，**仅限免费、非商业用途使用**。MIT 协议仅覆盖本项目自研代码，不包含 BASS 原生库的商业授权；任何商业用途均须另行向 Un4seen Developments 购买正式许可。
      - **ManagedBass / ManagedBass.Mix**：MIT License
      - **QRCoder**：MIT License
+     - **Jint**：BSD-2-Clause
      - **.NET 10 / WPF**（Microsoft）：MIT License
 
 6. **隐私与用户责任**
-   - 本项目**不含任何数据采集、行为遥测或第三方统计上报**；用户登录凭证（Session / Cookie）、本地设置与封面缩略图缓存仅保存在用户本机 `%AppData%\CloudLitePlayer\` 目录中，作者无法也不会获取您的任何账号信息。
+   - 本项目不含行为遥测。用户登录凭证、设置、封面缓存和加密音源脚本保存在本机 `%AppData%\CloudLitePlayer\`。用户可关闭默认开启的「播放记录上报到原平台」；开启时，网易云曲目在收听满 15 秒后会向网易云接口提交播放记录。
    - 用户在使用本项目时，应自觉遵守所在国家或地区的法律法规及所接入音乐平台的用户服务协议。下载、编译或使用本项目即视为您已充分理解并同意上述全部声明，因违反相关法律法规或平台协议所产生的一切后果由使用者本人承担。
 
 ---
