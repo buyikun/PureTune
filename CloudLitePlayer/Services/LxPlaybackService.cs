@@ -2,8 +2,17 @@ using CloudLitePlayer.Models;
 
 namespace CloudLitePlayer.Services;
 
-public sealed class LxPlaybackService(LxScriptStore store)
+public sealed class LxPlaybackService
 {
+    private readonly IReadOnlyList<LxScriptDefinition> _scripts;
+    private readonly Func<LxScriptDefinition, TrackItem, string, CancellationToken, Task<string>> _resolve;
+
+    public LxPlaybackService(LxScriptStore store)
+        : this(store.Scripts, (script, track, quality, ct) => store.GetRuntime(script.Metadata.Id).ResolveAsync(track, quality, ct)) { }
+
+    public LxPlaybackService(IReadOnlyList<LxScriptDefinition> scripts,
+        Func<LxScriptDefinition, TrackItem, string, CancellationToken, Task<string>> resolver)
+    { _scripts = scripts; _resolve = resolver; }
     public static string[] QualityFallback(string requested) => requested switch
     {
         "128k" => ["128k"],
@@ -15,14 +24,13 @@ public sealed class LxPlaybackService(LxScriptStore store)
 
     public async Task<(string? Url, string? ActualQuality, string? Error, IReadOnlyList<LxPlaybackAttempt> Attempts)> ResolveAsync(TrackItem track, string quality, CancellationToken ct)
     {
-        var candidates = store.Scripts.Where(x => x.Metadata.Enabled && x.Metadata.Sources.Contains(track.LXSourceId, StringComparer.Ordinal))
+        var candidates = _scripts.Where(x => x.Metadata.Enabled && x.Metadata.Sources.Contains(track.LXSourceId, StringComparer.Ordinal))
             .OrderBy(x => x.Metadata.Order).ToArray();
         if (candidates.Length == 0) return (null, null, "请先在设置中添加洛雪音源", []);
         var attempts = new List<LxPlaybackAttempt>();
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(25);
         foreach (var source in candidates)
         {
-            var runtime = store.GetRuntime(source.Metadata.Id);
             foreach (var requested in QualityFallback(quality))
             {
                 if (!source.Metadata.Qualitys.Contains(requested, StringComparer.Ordinal)) continue;
@@ -33,7 +41,7 @@ public sealed class LxPlaybackService(LxScriptStore store)
                 budget.CancelAfter(remaining < TimeSpan.FromSeconds(5) ? remaining : TimeSpan.FromSeconds(5));
                 try
                 {
-                    var url = await runtime.ResolveAsync(track, requested, budget.Token).ConfigureAwait(false);
+                    var url = await _resolve(source, track, requested, budget.Token).WaitAsync(budget.Token).ConfigureAwait(false);
                     return (url, requested, null, attempts);
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
