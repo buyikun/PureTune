@@ -19,6 +19,7 @@ public sealed class LxScriptRuntime : IDisposable
     private readonly Engine _engine;
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
     private readonly Dictionary<string, CancellationTokenSource> _requests = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, CancellationTokenSource> _timers = new(StringComparer.Ordinal);
     private readonly TaskCompletionSource<(string Action, string Payload)> _events = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public LxScriptMetadata Metadata { get; }
 
@@ -31,6 +32,9 @@ public sealed class LxScriptRuntime : IDisposable
         }));
         _engine.SetValue("__lxRequest", new Func<string, string, string, Task<string>>(SendRequestAsync));
         _engine.SetValue("__lxCancelRequest", new Action<string>(id => { lock (_requests) if (_requests.TryGetValue(id, out var cts)) cts.Cancel(); }));
+        _engine.SetValue("__lxDelay", new Func<string, int, Task>(DelayAsync));
+        _engine.SetValue("__lxClearTimer", new Action<string>(id => { lock (_timers) if (_timers.TryGetValue(id, out var cts)) cts.Cancel(); }));
+        _engine.SetValue("__lxLog", new Action<string>(level => DiagnosticLogger.Info("LXScript", $"Script console.{level}")));
         _engine.SetValue("__lxMd5", new Func<string, string>(s => Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(s))).ToLowerInvariant()));
         _engine.SetValue("__lxRandom", new Func<int, string>(n => Convert.ToBase64String(RandomNumberGenerator.GetBytes(Math.Clamp(n, 0, 4096)))));
         _engine.SetValue("__lxAes", new Func<string, string, string, string, string>(AesEncrypt));
@@ -111,8 +115,8 @@ public sealed class LxScriptRuntime : IDisposable
           lx.__requestId=0; globalThis.lx=lx; globalThis.window={lx};
           globalThis.Buffer={from:buf,alloc:n=>new Uint8Array(n),concat:a=>{let n=a.reduce((s,b)=>s+b.length,0),o=new Uint8Array(n),p=0;for(const b of a){o.set(b,p);p+=b.length}return o},isBuffer:v=>v instanceof Uint8Array};
           globalThis.Buffer.prototype=Uint8Array.prototype; globalThis.Buffer.prototype.toString=function(e){return enc(this,e)};
-          globalThis.setTimeout=(fn,ms)=>globalThis.__setTimeout(fn,ms); globalThis.clearTimeout=id=>globalThis.__clearTimeout(id);
-          globalThis.console={log:(...a)=>{},info:(...a)=>{},warn:(...a)=>{},error:(...a)=>{}};
+          let timerId=0; globalThis.setTimeout=(fn,ms)=>{const id=String(++timerId);(async()=>{try{await __lxDelay(id,Math.max(0,Math.min(60000,ms|0)));fn()}catch{}})();return id}; globalThis.clearTimeout=id=>__lxClearTimer(String(id));
+          globalThis.console={log:(...a)=>__lxLog('log'),info:(...a)=>__lxLog('info'),warn:(...a)=>__lxLog('warn'),error:(...a)=>__lxLog('error')};
         })();
         """;
 
@@ -165,6 +169,12 @@ public sealed class LxScriptRuntime : IDisposable
             return JsonSerializer.Serialize(new { response = responseInfo, body = parsed });
         }
         finally { lock (_requests) _requests.Remove(id); }
+    }
+    private async Task DelayAsync(string id, int milliseconds)
+    {
+        using var cts = new CancellationTokenSource(); lock (_timers) _timers[id] = cts;
+        try { await Task.Delay(Math.Clamp(milliseconds, 0, 60_000), cts.Token).ConfigureAwait(false); }
+        finally { lock (_timers) _timers.Remove(id); }
     }
     private static string AesEncrypt(string plainBase64, string mode, string keyBase64, string ivBase64)
     {
