@@ -10,6 +10,8 @@ public sealed class LxScriptMetadata
     public string Homepage { get; set; } = string.Empty;
     public string[] Sources { get; set; } = [];
     public string[] Qualitys { get; set; } = [];
+    public string SourcesText => string.Join(", ", Sources);
+    public string QualitysText => string.Join(", ", Qualitys);
     public bool Enabled { get; set; } = true;
     public int Order { get; set; }
 }

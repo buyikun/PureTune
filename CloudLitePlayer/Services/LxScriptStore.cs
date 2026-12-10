@@ -28,6 +28,26 @@ public sealed class LxScriptStore : IDisposable
         return Add(Encoding.UTF8.GetString(bytes), url);
     }
 
+    public async Task UpdateAsync(string id, CancellationToken ct = default)
+    {
+        var old = Find(id);
+        if (string.IsNullOrWhiteSpace(old.SourceUrl)) throw new InvalidOperationException("该本地音源没有更新链接");
+        if (!Uri.TryCreate(old.SourceUrl, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+            throw new InvalidOperationException("保存的更新链接无效");
+        using var response = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct);
+        response.EnsureSuccessStatusCode();
+        if (response.Content.Headers.ContentLength is > 2_000_000) throw new InvalidOperationException("音源脚本超过 2 MB");
+        var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+        if (bytes.Length > 2_000_000) throw new InvalidOperationException("音源脚本超过 2 MB");
+        var script = System.Text.Encoding.UTF8.GetString(bytes);
+        var runtime = new LxScriptRuntime(script, old.Metadata.Name);
+        var metadata = runtime.Metadata;
+        metadata.Id = old.Metadata.Id; metadata.Enabled = old.Metadata.Enabled; metadata.Order = old.Metadata.Order;
+        _runtimes[id].Dispose(); _runtimes[id] = runtime;
+        _scripts[_scripts.IndexOf(old)] = new LxScriptDefinition(metadata, script, old.SourceUrl);
+        Save();
+    }
+
     public LxScriptDefinition ImportFile(string path)
     {
         if (!string.Equals(Path.GetExtension(path), ".js", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("请选择 .js 文件");

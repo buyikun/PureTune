@@ -21,10 +21,10 @@ public class AppSettings
     public bool FavoriteSyncConfigured { get; set; }
     public string LxCatalogSource { get; set; } = "wy";
     public bool LxCatalogModeConfigured { get; set; }
-    public string LxPlaybackResolver { get; set; } = "GDStudio";
-    public bool UseLxResolver { get; set; } = true;
-    public string LxResolverBaseUrl { get; set; } = "https://lxmusicapi.onrender.com";
-    public string LxResolverKey { get; set; } = string.Empty;
+    public List<LxScriptMetadata> LxScripts { get; set; } = [];
+    public string NeteasePlaybackMode { get; set; } = "Script";
+    public string QQPlaybackMode { get; set; } = "Script";
+    public bool ReportPlaybackToSource { get; set; } = true;
 
     // 桌面顶层歌词设置（特调版默认最小化自动开启；标准版默认关闭）
     public bool? DesktopLyricsOnMinimize { get; set; }
@@ -58,7 +58,6 @@ public static class AppSettingsService
             {
                 var json = File.ReadAllText(SettingsPath);
                 var settings = JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
-                settings.LxResolverKey = LocalSecretProtector.UnprotectOrLegacy(settings.LxResolverKey);
                 return settings;
             }
         }
@@ -74,7 +73,6 @@ public static class AppSettingsService
             if (!string.IsNullOrEmpty(dir))
                 Directory.CreateDirectory(dir);
             var stored = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(settings)) ?? new AppSettings();
-            stored.LxResolverKey = LocalSecretProtector.Protect(settings.LxResolverKey);
             File.WriteAllText(SettingsPath, JsonSerializer.Serialize(stored));
         }
         catch { }

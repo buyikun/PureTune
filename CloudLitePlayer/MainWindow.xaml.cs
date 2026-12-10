@@ -9,6 +9,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using CloudLitePlayer.Helpers;
 using CloudLitePlayer.Models;
 using CloudLitePlayer.Services;
@@ -69,8 +70,8 @@ public partial class MainWindow : Window
     private readonly ImageCacheService _imageCache = new();
     private readonly QQMusicApiClient _qq = new();
     private readonly CatalogSearchService _catalogSearch;
-    private readonly GDStudioMusicService _gdStudio = new();
-    private readonly HuibqResolverService _lxResolver = new();
+    private readonly LxScriptStore _lxScripts = new();
+    private readonly LxPlaybackService _lxPlayback;
     private readonly Dictionary<string, FavoriteSyncRecord> _favoriteSyncMap =
         FavoriteSyncMapService.Load().Where(record => !string.IsNullOrWhiteSpace(record.TrackKey))
             .GroupBy(record => record.TrackKey, StringComparer.Ordinal)
@@ -225,6 +226,7 @@ public partial class MainWindow : Window
         AsyncImage.CacheService = _imageCache;
         InitializeComponent();
         _catalogSearch = new CatalogSearchService(_api, _qq);
+        _lxPlayback = new LxPlaybackService(_lxScripts);
 
         UserPlaylistsList.ItemsSource = _createdPlaylists;
         FavPlaylistsList.ItemsSource = _favPlaylists;
@@ -323,12 +325,6 @@ public partial class MainWindow : Window
         _initializingSettings = true;
         _settings = AppSettingsService.Load();
         bool migratedSettings = false;
-        if (!_settings.LxCatalogModeConfigured)
-        {
-            _settings.UseLxResolver = true;
-            _settings.LxCatalogModeConfigured = true;
-            migratedSettings = true;
-        }
         if (!_settings.FavoriteSyncConfigured)
         {
             _settings.CrossPlatformLikeSync = true;
@@ -337,19 +333,16 @@ public partial class MainWindow : Window
         }
         if (migratedSettings) AppSettingsService.Save(_settings);
         _settings.LxCatalogSource = _settings.LxCatalogSource == "all" ||
-                                    GDStudioMusicService.Sources.Contains(_settings.LxCatalogSource, StringComparer.Ordinal)
+                                    CatalogSearchService.Sources.Contains(_settings.LxCatalogSource, StringComparer.Ordinal)
             ? _settings.LxCatalogSource
             : "wy";
-        _settings.LxPlaybackResolver = _settings.LxPlaybackResolver is "GDStudio" or "Huibq"
-            ? _settings.LxPlaybackResolver
-            : "GDStudio";
+        _settings.LxScripts = _lxScripts.Scripts.Select(x => x.Metadata).ToList();
         _homeSourceFilter = HomeSourceFilter.All;
         CrossPlatformLikeSyncCheckBox.IsChecked = _settings.CrossPlatformLikeSync;
-        UseLxResolverCheckBox.IsChecked = _settings.UseLxResolver;
         LxCatalogSourceCombo.SelectedValue = _settings.LxCatalogSource;
-        LxPlaybackResolverCombo.SelectedValue = _settings.LxPlaybackResolver;
-        LxResolverUrlBox.Text = _settings.LxResolverBaseUrl;
-        LxResolverKeyBox.Password = _settings.LxResolverKey;
+        NeteasePlaybackCombo.SelectedValue = _settings.NeteasePlaybackMode;
+        QQPlaybackCombo.SelectedValue = _settings.QQPlaybackMode;
+        LxScriptsList.ItemsSource = _lxScripts.Scripts.Select(x => x.Metadata).ToList();
         UpdateHomeFilterVisuals();
         _player.Quality = _settings.Quality;
         _player.PauseFadeMs = _settings.PauseFadeMs;
@@ -758,40 +751,50 @@ public partial class MainWindow : Window
             await ExecuteSearchKeywordAsync(SearchBox.Text.Trim());
     }
 
-    private async void LxCatalogTest_Click(object sender, RoutedEventArgs e)
+    private async void LxScriptAddUrl_Click(object sender, RoutedEventArgs e)
     {
-        var button = sender as Button;
-        if (button != null) button.IsEnabled = false;
-        int loading = BeginLoading("正在测试五个洛雪音源...");
-        try
-        {
-            var results = await _gdStudio.ProbeSourcesAsync();
-            var summary = string.Join("；", results.Select(result =>
-                $"{GDStudioMusicService.SourceDisplayName(result.SourceId)}：{(result.Success ? "可用" : "当前不可用")}"));
-            ShowToast(summary);
-        }
-        catch (Exception ex)
-        {
-            ShowToast($"测试音源失败：{ex.Message}");
-        }
-        finally
-        {
-            EndLoading(loading);
-            if (button != null) button.IsEnabled = true;
-        }
+        try { await _lxScripts.ImportUrlAsync(LxScriptUrlBox.Text.Trim()); RefreshLxScripts(); LxScriptUrlBox.Clear(); ShowToast("洛雪音源已添加并加密保存"); }
+        catch (Exception ex) { ShowToast($"添加音源失败：{ex.Message}"); }
     }
 
-    private void LxPlaybackResolver_Changed(object sender, SelectionChangedEventArgs e)
+    private void LxScriptAddFile_Click(object sender, RoutedEventArgs e)
     {
-        if (_initializingSettings || LxPlaybackResolverCombo?.SelectedValue is not string resolver)
-            return;
-        _settings.LxPlaybackResolver = resolver;
-        _settings.UseLxResolver = true;
-        _settings.LxCatalogModeConfigured = true;
-        UseLxResolverCheckBox.IsChecked = true;
-        AppSettingsService.Save(_settings);
-        ShowToast($"播放解析器已选：{resolver}");
+        var dialog = new OpenFileDialog { Filter = "洛雪音源脚本 (*.js)|*.js", CheckFileExists = true };
+        if (dialog.ShowDialog(this) != true) return;
+        try { _lxScripts.ImportFile(dialog.FileName); RefreshLxScripts(); ShowToast("洛雪音源已添加并加密保存"); }
+        catch (Exception ex) { ShowToast($"添加音源失败：{ex.Message}"); }
     }
+
+    private void LxScriptEnabled_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_initializingSettings || sender is not CheckBox { Tag: string id, IsChecked: bool enabled }) return;
+        try { _lxScripts.SetEnabled(id, enabled); RefreshLxScripts(); } catch { }
+    }
+    private void LxScriptUp_Click(object sender, RoutedEventArgs e) => MoveLxScript(sender, -1);
+    private void LxScriptDown_Click(object sender, RoutedEventArgs e) => MoveLxScript(sender, 1);
+    private async void LxScriptUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string id }) return;
+        try { await _lxScripts.UpdateAsync(id); RefreshLxScripts(); ShowToast("音源已更新"); }
+        catch (Exception ex) { ShowToast($"更新音源失败：{ex.Message}"); }
+    }
+    private void MoveLxScript(object sender, int delta)
+    { if (sender is Button { Tag: string id }) { _lxScripts.Move(id, delta); RefreshLxScripts(); } }
+    private void LxScriptRemove_Click(object sender, RoutedEventArgs e)
+    { if (sender is Button { Tag: string id }) { _lxScripts.Remove(id); RefreshLxScripts(); } }
+    private void RefreshLxScripts()
+    {
+        var items = _lxScripts.Scripts.Select(x => x.Metadata).ToList();
+        LxScriptsList.ItemsSource = items;
+        _settings.LxScripts = items;
+        AppSettingsService.Save(_settings);
+    }
+    private void NeteasePlayback_Changed(object sender, SelectionChangedEventArgs e)
+    { if (!_initializingSettings && NeteasePlaybackCombo?.SelectedValue is string value) { _settings.NeteasePlaybackMode = value; AppSettingsService.Save(_settings); } }
+    private void QQPlayback_Changed(object sender, SelectionChangedEventArgs e)
+    { if (!_initializingSettings && QQPlaybackCombo?.SelectedValue is string value) { _settings.QQPlaybackMode = value; AppSettingsService.Save(_settings); } }
+    private void ReportPlayback_Changed(object sender, RoutedEventArgs e)
+    { if (!_initializingSettings && ReportPlaybackCheckBox != null) { _settings.ReportPlaybackToSource = ReportPlaybackCheckBox.IsChecked == true; AppSettingsService.Save(_settings); } }
 
     private async void HomeFilterAllBtn_Click(object sender, RoutedEventArgs e)
         => await SetHomeSourceFilterAsync(HomeSourceFilter.All);
@@ -1210,7 +1213,6 @@ public partial class MainWindow : Window
 
     private Task LoadDailyBannerPreviewAsync()
     {
-        // GDStudio catalog currently provides search and URL resolution, not a home recommendation feed.
         _dailyPreviewTracks = [];
         DailyBannerSubText.Text = "选择洛雪兼容音源，搜索歌曲后播放";
         DailyPreview1.Text = "01  支持网易云、酷我、QQ、酷狗、咪咕";
@@ -3990,29 +3992,32 @@ public partial class MainWindow : Window
 
         if (!string.IsNullOrWhiteSpace(track.LXSourceId))
         {
-            if (!_settings.UseLxResolver)
-                return (null, null, "请先在设置中启用洛雪主曲库与播放");
-
-            try
+            string mode = track.LXSourceId == "wy" ? _settings.NeteasePlaybackMode : track.LXSourceId == "tx" ? _settings.QQPlaybackMode : "Script";
+            bool official = mode is "Official" or "OfficialThenScript";
+            if (official)
             {
-                if (_settings.LxPlaybackResolver == "Huibq")
+                if (track.LXSourceId == "wy")
                 {
-                    var huibqUrl = await _lxResolver.TryGetPlayUrlAsync(
-                        track, quality, _settings.LxResolverBaseUrl, _settings.LxResolverKey, ct);
-                    AudioQuality? huibqActual = huibqUrl is null
-                        ? null
-                        : quality == AudioQuality.Standard ? AudioQuality.Standard : AudioQuality.ExHigh;
-                    return (huibqUrl, huibqActual, huibqUrl is null ? "Huibq解析未返回播放地址" : null);
+                    if (!_api.CurrentUser.IsLoggedIn)
+                    {
+                        if (mode == "Official") return (null, null, "请先登录网易云账号");
+                        return await ResolveLxScriptAsync(track, quality, ct);
+                    }
+                    var (officialUrl, officialLevel, _) = await _api.GetSongUrlAsync(long.TryParse(track.LXTrackId, out var id) ? id : track.Id, quality, ct);
+                    if (!string.IsNullOrEmpty(officialUrl)) return (officialUrl, AudioQualityExtensions.FromApiLevel(officialLevel), null);
+                    if (mode == "Official") return (null, null, "网易云官方出链失败，账号可能没有该音质权益");
+                    DiagnosticLogger.Info("Playback", "网易云官方出链失败，按设置转音源脚本");
                 }
-
-                var (gdUrl, gdQuality) = await _gdStudio.GetPlayUrlAsync(track, quality, ct);
-                return (gdUrl, gdQuality, gdUrl is null ? "GDStudio暂未返回播放地址" : null);
+                else
+                {
+                    if (!_qq.HasCookie) return mode == "Official" ? (null, null, "请先登录 QQ 音乐账号") : await ResolveLxScriptAsync(track, quality, ct);
+                    var (officialUrl, actual, error) = await _qq.GetSongUrlAsync(track.LXTrackId, quality, track.MediaMid, ct);
+                    if (!string.IsNullOrEmpty(officialUrl)) return (officialUrl, actual, null);
+                    if (mode == "Official") return (null, null, error ?? "QQ 音乐官方出链失败");
+                    DiagnosticLogger.Info("Playback", "QQ 官方出链失败，按设置转音源脚本");
+                }
             }
-            catch (Exception ex)
-            {
-                DiagnosticLogger.Info("LXCatalog", $"URL resolve failed for '{track.Name}': {ex.Message}");
-                return (null, null, "洛雪音源暂时不可用，请稍后重试");
-            }
+            return await ResolveLxScriptAsync(track, quality, ct);
         }
 
         // Legacy tracks restored from old startup queue only. New searches and playback use LX catalog.
@@ -4024,6 +4029,18 @@ public partial class MainWindow : Window
 
         var (url, level, _) = await _api.GetSongUrlAsync(track.Id, quality, ct);
         return (url, AudioQualityExtensions.FromApiLevel(level), null);
+    }
+
+    private async Task<(string? Url, AudioQuality? ActualQuality, string? Error)> ResolveLxScriptAsync(TrackItem track, AudioQuality quality, CancellationToken ct)
+    {
+        try
+        {
+            string requested = quality switch { AudioQuality.Standard => "128k", AudioQuality.ExHigh => "320k", AudioQuality.Lossless => "flac", _ => "flac24bit" };
+            var (url, actual, error, attempts) = await _lxPlayback.ResolveAsync(track, requested, ct);
+            var actualQuality = actual switch { "128k" => AudioQuality.Standard, "320k" => AudioQuality.ExHigh, "flac" => AudioQuality.Lossless, "flac24bit" => AudioQuality.HiRes, _ => (AudioQuality?)null };
+            return (url, actualQuality, error);
+        }
+        catch (Exception ex) { DiagnosticLogger.Info("LXScript", $"脚本解析失败：{ex.GetType().Name}"); return (null, null, "洛雪音源解析失败"); }
     }
 
     private async Task PlayTrackAsync(TrackItem track)
@@ -5482,7 +5499,7 @@ public partial class MainWindow : Window
     private bool HasMembershipForQuality(MusicSource source, AudioQuality q)
     {
         // LX/GD quality tiers are resolver/catalog capabilities, not account-member benefits.
-        if (_settings.UseLxResolver || _player.CurrentTrack is { LXSourceId.Length: > 0 })
+        if (_player.CurrentTrack is { LXSourceId.Length: > 0 })
             return true;
 
         if (source == MusicSource.QQ)
@@ -6782,34 +6799,6 @@ public partial class MainWindow : Window
         ShowToast(_settings.CrossPlatformLikeSync
             ? "已开启跨平台收藏同步，后续收藏会尝试匹配另一平台"
             : "已关闭跨平台收藏同步");
-    }
-
-    private void LxResolverOption_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_initializingSettings || UseLxResolverCheckBox == null)
-            return;
-
-        SaveLxResolverSettings();
-        ShowToast(_settings.UseLxResolver
-            ? "已启用洛雪主曲库与播放"
-            : "已关闭洛雪主曲库；重新启用后可继续搜索与播放");
-    }
-
-    private void LxResolverSettings_LostFocus(object sender, RoutedEventArgs e)
-    {
-        if (_initializingSettings)
-            return;
-
-        SaveLxResolverSettings();
-    }
-
-    private void SaveLxResolverSettings()
-    {
-        _settings.UseLxResolver = UseLxResolverCheckBox?.IsChecked == true;
-        _settings.LxCatalogModeConfigured = true;
-        _settings.LxResolverBaseUrl = (LxResolverUrlBox?.Text ?? string.Empty).Trim();
-        _settings.LxResolverKey = (LxResolverKeyBox?.Password ?? string.Empty).Trim();
-        AppSettingsService.Save(_settings);
     }
 
     private void PerformanceOption_Changed(object sender, RoutedEventArgs e)

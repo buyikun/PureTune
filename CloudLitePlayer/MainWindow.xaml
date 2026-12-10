@@ -3246,73 +3246,75 @@
                                                Foreground="{DynamicResource ThemeTextSecondary}"/>
 
                                     <Border Height="1" Background="{DynamicResource ThemeBorderBrush}" Margin="0,12,0,10"/>
-                                    <Grid>
-                                        <StackPanel VerticalAlignment="Center" Margin="0,0,52,0">
-                                            <TextBlock Text="启用洛雪主曲库与播放" FontSize="12.5"
-                                                       Foreground="{DynamicResource ThemeTextPrimary}"/>
-                                            <TextBlock Text="开启后由所选洛雪兼容源负责搜索与播放；账号登录只用于收藏同步。"
-                                                       FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0"
-                                                       Foreground="{DynamicResource ThemeTextSecondary}"/>
-                                        </StackPanel>
-                                        <CheckBox x:Name="UseLxResolverCheckBox" HorizontalAlignment="Right"
-                                                  IsChecked="False" Style="{StaticResource MinimalToggleSwitchStyle}"
-                                                  Checked="LxResolverOption_Changed"
-                                                  Unchecked="LxResolverOption_Changed"/>
-                                    </Grid>
+                                    <TextBlock Text="音源管理" FontSize="12.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource ThemeTextPrimary}"/>
+                                    <TextBlock Text="搜索曲库内置；添加的洛雪脚本仅在本机加密保存并负责播放解析。"
+                                               FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0"
+                                               Foreground="{DynamicResource ThemeTextSecondary}"/>
                                     <Grid Margin="0,8,0,0">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="70"/>
                                             <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="播放解析器" FontSize="11.5" VerticalAlignment="Center"
-                                                   Foreground="{DynamicResource ThemeTextSecondary}"/>
-                                        <ComboBox x:Name="LxPlaybackResolverCombo" Grid.Column="1" Height="29" FontSize="11"
-                                                  SelectedValuePath="Tag" SelectionChanged="LxPlaybackResolver_Changed"
-                                                  Background="{DynamicResource ThemeSettingsBgBrush}" Foreground="{DynamicResource ThemeTextPrimary}"
-                                                  BorderBrush="{DynamicResource ThemeBorderBrush}">
-                                            <ComboBoxItem Content="GDStudio（推荐）" Tag="GDStudio"/>
-                                            <ComboBoxItem Content="Huibq（需服务密钥）" Tag="Huibq"/>
+                                        <TextBox x:Name="LxScriptUrlBox" Height="29" FontSize="11" Padding="8,0"
+                                                 VerticalContentAlignment="Center" Background="{DynamicResource ThemeSettingsBgBrush}"
+                                                 Foreground="{DynamicResource ThemeTextPrimary}" BorderBrush="{DynamicResource ThemeBorderBrush}"
+                                                 ToolTip="洛雪 .js 音源链接"/>
+                                        <Button Grid.Column="1" Content="添加链接" Margin="6,0,0,0" Padding="10,4"
+                                                Background="{DynamicResource ThemeSurfaceBrush}" Foreground="{DynamicResource ThemeTextPrimary}"
+                                                Style="{StaticResource IconButtonStyle}" Click="LxScriptAddUrl_Click"/>
+                                        <Button Grid.Column="2" Content="本地文件" Margin="6,0,0,0" Padding="10,4"
+                                                Background="{DynamicResource ThemeSurfaceBrush}" Foreground="{DynamicResource ThemeTextPrimary}"
+                                                Style="{StaticResource IconButtonStyle}" Click="LxScriptAddFile_Click"/>
+                                    </Grid>
+                                    <ItemsControl x:Name="LxScriptsList" Margin="0,6,0,0">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,3">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Name}" FontSize="11.5" Foreground="{DynamicResource ThemeTextPrimary}"/>
+                                                            <TextBlock FontSize="9.5" TextWrapping="Wrap" Foreground="{DynamicResource ThemeTextSecondary}">
+                                                                <Run Text="{Binding Version}"/><Run Text=" · "/><Run Text="{Binding Author}"/><Run Text=" · "/><Run Text="{Binding SourcesText}"/><Run Text=" · "/><Run Text="{Binding QualitysText}"/>
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <CheckBox IsChecked="{Binding Enabled}" Tag="{Binding Id}" Checked="LxScriptEnabled_Changed" Unchecked="LxScriptEnabled_Changed" Margin="3"/>
+                                                            <Button Content="更新" Tag="{Binding Id}" Click="LxScriptUpdate_Click" Padding="5,2"/>
+                                                            <Button Content="↑" Tag="{Binding Id}" Click="LxScriptUp_Click" Padding="5,2"/>
+                                                            <Button Content="↓" Tag="{Binding Id}" Click="LxScriptDown_Click" Padding="5,2" Margin="2,0"/>
+                                                            <Button Content="移除" Tag="{Binding Id}" Click="LxScriptRemove_Click" Padding="5,2"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Grid Margin="0,10,0,0">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <TextBlock Text="网易云解析" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource ThemeTextSecondary}"/>
+                                        <ComboBox x:Name="NeteasePlaybackCombo" Grid.Column="1" Height="29" FontSize="11" SelectedValuePath="Tag" SelectionChanged="NeteasePlayback_Changed"
+                                                  Background="{DynamicResource ThemeSettingsBgBrush}" Foreground="{DynamicResource ThemeTextPrimary}" BorderBrush="{DynamicResource ThemeBorderBrush}">
+                                            <ComboBoxItem Content="音源脚本" Tag="Script"/><ComboBoxItem Content="官方账号会员" Tag="Official"/><ComboBoxItem Content="官方优先，失败转音源" Tag="OfficialThenScript"/>
                                         </ComboBox>
                                     </Grid>
-                                    <Button Content="测试五个洛雪音源可用性" HorizontalAlignment="Right" Margin="0,6,0,0"
-                                            Padding="10,4" FontSize="10.5"
-                                            Background="{DynamicResource ThemeSurfaceBrush}" Foreground="{DynamicResource ThemeTextPrimary}"
-                                            Style="{StaticResource IconButtonStyle}" Click="LxCatalogTest_Click"/>
+                                    <Grid Margin="0,6,0,0">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <TextBlock Text="QQ 音乐解析" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource ThemeTextSecondary}"/>
+                                        <ComboBox x:Name="QQPlaybackCombo" Grid.Column="1" Height="29" FontSize="11" SelectedValuePath="Tag" SelectionChanged="QQPlayback_Changed"
+                                                  Background="{DynamicResource ThemeSettingsBgBrush}" Foreground="{DynamicResource ThemeTextPrimary}" BorderBrush="{DynamicResource ThemeBorderBrush}">
+                                            <ComboBoxItem Content="音源脚本" Tag="Script"/><ComboBoxItem Content="官方账号会员" Tag="Official"/><ComboBoxItem Content="官方优先，失败转音源" Tag="OfficialThenScript"/>
+                                        </ComboBox>
+                                    </Grid>
                                     <Grid Margin="0,8,0,0">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="70"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="服务地址" FontSize="11.5" VerticalAlignment="Center"
-                                                   Foreground="{DynamicResource ThemeTextSecondary}"/>
-                                        <TextBox x:Name="LxResolverUrlBox" Grid.Column="1" Height="29" FontSize="11"
-                                                 Padding="8,0" VerticalContentAlignment="Center"
-                                                 Background="{DynamicResource ThemeSettingsBgBrush}" Foreground="{DynamicResource ThemeTextPrimary}"
-                                                 BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1"
-                                                 CaretBrush="{DynamicResource ThemeAccentBrush}"
-                                                 ToolTip="例如：https://example.com"
-                                                 LostFocus="LxResolverSettings_LostFocus"/>
+                                        <CheckBox x:Name="ReportPlaybackCheckBox" Grid.ColumnSpan="2" Content="播放记录上报到原平台（满 15 秒后）" IsChecked="True" Checked="ReportPlayback_Changed" Unchecked="ReportPlayback_Changed" FontSize="11" Foreground="{DynamicResource ThemeTextSecondary}"/>
                                     </Grid>
-                                    <Grid Margin="0,6,0,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="70"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="请求密钥" FontSize="11.5" VerticalAlignment="Center"
-                                                   Foreground="{DynamicResource ThemeTextSecondary}"/>
-                                        <PasswordBox x:Name="LxResolverKeyBox" Grid.Column="1" Height="29" FontSize="11"
-                                                     Padding="8,0" VerticalContentAlignment="Center" PasswordChar="●"
-                                                     Background="{DynamicResource ThemeSettingsBgBrush}" Foreground="{DynamicResource ThemeTextPrimary}"
-                                                     BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1"
-                                                     ToolTip="仅保存在本机，不会随安装包分发"
-                                                     LostFocus="LxResolverSettings_LostFocus"/>
-                                    </Grid>
-                                    <TextBlock Text="设置密钥使用 Windows DPAPI 按当前用户加密保存在本机；不要向他人发送。"
-                                               FontSize="10" TextWrapping="Wrap" Margin="0,6,0,0"
-                                               Foreground="{DynamicResource ThemeTextSecondary}"/>
-                                    <TextBlock Text="本机测试 GDStudio 返回 HTTP 521（暂不可达）；可点击上方按钮重新测试。"
-                                               FontSize="10" TextWrapping="Wrap" Margin="0,4,0,0"
-                                               Foreground="{DynamicResource ThemeTextSecondary}"/>
 </StackPanel>
                             </Border>
 
