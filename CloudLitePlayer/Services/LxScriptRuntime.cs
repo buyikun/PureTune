@@ -3,6 +3,7 @@ using System.IO;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using System.Globalization;
 using CloudLitePlayer.Models;
 using Jint;
 
@@ -27,6 +28,10 @@ public sealed class LxScriptRuntime : IDisposable
             if (action is "inited" or "updateAlert") _events.TrySetResult((action, payload));
         }));
         _engine.SetValue("__lxRequest", new Func<string, string, Task<string>>(SendRequestAsync));
+        _engine.SetValue("__lxMd5", new Func<string, string>(s => Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(s))).ToLowerInvariant()));
+        _engine.SetValue("__lxRandom", new Func<int, string>(n => Convert.ToBase64String(RandomNumberGenerator.GetBytes(Math.Clamp(n, 0, 4096)))));
+        _engine.SetValue("__lxAes", new Func<string, string, string, string, string>(AesEncrypt));
+        _engine.SetValue("__lxRsa", new Func<string, string, string>(RsaEncrypt));
         _engine.Execute(HostBootstrap);
         _engine.Execute(script);
         if (!_events.Task.IsCompletedSuccessfully)
@@ -89,16 +94,19 @@ public sealed class LxScriptRuntime : IDisposable
     private const string HostBootstrap = """
         (()=>{
           const handlers = new Map();
+          const enc=(bytes,encoding='utf8')=>{if(encoding==='base64'){let s='';for(const b of bytes)s+=String.fromCharCode(b);return btoa(s)}if(encoding==='hex')return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');if(encoding==='latin1'||encoding==='binary')return Array.from(bytes,b=>String.fromCharCode(b)).join('');return new TextDecoder().decode(bytes)};
+          const buf=(v,e)=>{if(v instanceof Uint8Array)return new Uint8Array(v);if(typeof v==='string'){if(e==='base64'){const s=atob(v);return Uint8Array.from(s,c=>c.charCodeAt(0))}if(e==='hex'){const a=[];for(let i=0;i+1<v.length;i+=2)a.push(parseInt(v.slice(i,i+2),16));return new Uint8Array(a)}return new TextEncoder().encode(v)}return new Uint8Array(v||[])};
           const send = (name,data)=>{ if(name==='inited') __lxSend(name, JSON.stringify(data||{})); return Promise.resolve(); };
           const lx = { EVENT_NAMES:{request:'request',inited:'inited',updateAlert:'updateAlert'}, version:'2.0.0', env:'desktop',
             currentScriptInfo:{name:'',description:'',version:'',author:'',homepage:'',rawScript:''},
             request:(url,options,callback)=>{ let cancelled=false; const p=(async()=>{try { const r=JSON.parse(await __lxRequest(String(url),JSON.stringify(options||{}))); if(callback) callback(null,r.response,r.body); return r.body; } catch(e) { if(callback) callback(e,null,null); else throw e; }})(); return ()=>{cancelled=true;}; },
             on:(name,handler)=>{ if(name==='request'){ lx.__handler=handler; return Promise.resolve(); } return Promise.resolve(); },
-            send, utils:{crypto:{md5:s=>'', aesEncrypt:(b,m,k,i)=>b, rsaEncrypt:(b,k)=>b, randomBytes:n=>new Uint8Array(n)},
-              buffer:{from:(v,e)=>new Uint8Array(typeof v==='string'?new TextEncoder().encode(v):v),bufToString:(v,e)=>new TextDecoder().decode(v)},
+            send, utils:{crypto:{md5:s=>__lxMd5(typeof s==='string'?s:lx.utils.buffer.bufToString(s)), aesEncrypt:(b,m,k,i)=>lx.utils.buffer.from(__lxAes(b.toString('base64'),m,k.toString('base64'),i.toString('base64')),'base64'), rsaEncrypt:(b,k)=>lx.utils.buffer.from(__lxRsa(b.toString('base64'),k),'base64'), randomBytes:n=>lx.utils.buffer.from(__lxRandom(n),'base64')},
+              buffer:{from:buf,bufToString:(v,e)=>enc(v instanceof Uint8Array?v:buf(v),e)},
               zlib:{inflate:async b=>b,deflate:async b=>b}} };
           globalThis.lx=lx; globalThis.window={lx};
-          globalThis.Buffer={from:(v,e)=>lx.utils.buffer.from(v,e),alloc:n=>new Uint8Array(n),concat:a=>{let n=a.reduce((s,b)=>s+b.length,0),o=new Uint8Array(n),p=0;for(const b of a){o.set(b,p);p+=b.length}return o},isBuffer:v=>v instanceof Uint8Array};
+          globalThis.Buffer={from:buf,alloc:n=>new Uint8Array(n),concat:a=>{let n=a.reduce((s,b)=>s+b.length,0),o=new Uint8Array(n),p=0;for(const b of a){o.set(b,p);p+=b.length}return o},isBuffer:v=>v instanceof Uint8Array};
+          globalThis.Buffer.prototype=Uint8Array.prototype; globalThis.Buffer.prototype.toString=function(e){return enc(this,e)};
           globalThis.setTimeout=(fn,ms)=>globalThis.__setTimeout(fn,ms); globalThis.clearTimeout=id=>globalThis.__clearTimeout(id);
           globalThis.console={log:(...a)=>{},info:(...a)=>{},warn:(...a)=>{},error:(...a)=>{}};
         })();
@@ -134,6 +142,31 @@ public sealed class LxScriptRuntime : IDisposable
         try { parsed = JsonSerializer.Deserialize<JsonElement>(text); } catch (JsonException) { }
         var responseInfo = new { statusCode = (int)response.StatusCode, statusMessage = response.ReasonPhrase ?? "", headers = response.Headers.Concat(response.Content.Headers).ToDictionary(x => x.Key, x => string.Join(",", x.Value)), bytes = Convert.ToBase64String(bytes), raw = Convert.ToBase64String(bytes), body = parsed };
         return JsonSerializer.Serialize(new { response = responseInfo, body = parsed });
+    }
+    private static string AesEncrypt(string plainBase64, string mode, string keyBase64, string ivBase64)
+    {
+        if (!mode.StartsWith("aes-", StringComparison.OrdinalIgnoreCase) || !mode.EndsWith("-cbc", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("仅支持 Node 模式 aes-*-cbc");
+        var inputBytes = Convert.FromBase64String(plainBase64); var keyBytes = Convert.FromBase64String(keyBase64); var ivBytes = Convert.FromBase64String(ivBase64);
+        if (keyBytes.Length is not (16 or 24 or 32) || ivBytes.Length != 16) throw new InvalidOperationException("AES key/iv 长度无效");
+        using var aes = Aes.Create(); aes.Key = keyBytes; aes.IV = ivBytes; aes.Mode = CipherMode.CBC; aes.Padding = PaddingMode.PKCS7;
+        using var encryptor = aes.CreateEncryptor(); return Convert.ToBase64String(encryptor.TransformFinalBlock(inputBytes, 0, inputBytes.Length));
+    }
+    private static string RsaEncrypt(string plainBase64, string publicKeyPem)
+    {
+        using var rsa = RSA.Create(); rsa.ImportFromPem(publicKeyPem);
+        var data = Convert.FromBase64String(plainBase64); var parameters = rsa.ExportParameters(false);
+        var modulus = parameters.Modulus ?? throw new InvalidOperationException("RSA 公钥缺少模数");
+        if (modulus.Length != 128) throw new InvalidOperationException("RSA_NO_PADDING 仅支持 1024-bit 公钥");
+        if (data.Length > modulus.Length) throw new InvalidOperationException("RSA_NO_PADDING 输入超过密钥长度");
+        var padded = new byte[modulus.Length]; data.CopyTo(padded, modulus.Length - data.Length);
+        var m = new System.Numerics.BigInteger(padded, isUnsigned: true, isBigEndian: true);
+        var n = new System.Numerics.BigInteger(modulus, isUnsigned: true, isBigEndian: true);
+        var e = new System.Numerics.BigInteger(parameters.Exponent!, isUnsigned: true, isBigEndian: true);
+        if (m >= n) throw new InvalidOperationException("RSA_NO_PADDING 输入超出模数");
+        var output = System.Numerics.BigInteger.ModPow(m, e, n).ToByteArray(isUnsigned: true, isBigEndian: true);
+        var fixedOutput = new byte[modulus.Length]; output.CopyTo(fixedOutput, fixedOutput.Length - output.Length);
+        return Convert.ToBase64String(fixedOutput);
     }
     public void Dispose() { _gate.Dispose(); _http.Dispose(); }
 }
