@@ -68,7 +68,7 @@ public partial class MainWindow : Window
     private readonly AudioPlayerService _player = new();
     private readonly ImageCacheService _imageCache = new();
     private readonly QQMusicApiClient _qq = new();
-    private readonly CatalogSearchService _catalogSearch = new(_api, _qq);
+    private readonly CatalogSearchService _catalogSearch;
     private readonly GDStudioMusicService _gdStudio = new();
     private readonly HuibqResolverService _lxResolver = new();
     private readonly Dictionary<string, FavoriteSyncRecord> _favoriteSyncMap =
@@ -224,6 +224,7 @@ public partial class MainWindow : Window
     {
         AsyncImage.CacheService = _imageCache;
         InitializeComponent();
+        _catalogSearch = new CatalogSearchService(_api, _qq);
 
         UserPlaylistsList.ItemsSource = _createdPlaylists;
         FavPlaylistsList.ItemsSource = _favPlaylists;
