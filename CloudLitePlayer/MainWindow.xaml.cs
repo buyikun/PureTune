@@ -107,6 +107,8 @@ public partial class MainWindow : Window
     private List<TrackItem> _currentTracks = [];
     private List<TrackItem> _allTracksInView = [];
     private List<TrackItem> _dailyPreviewTracks = [];
+    private DateOnly? _dailyCacheDate;
+    private string _dailySourceSummary = string.Empty;
     private List<TrackItem> _currentArtistAllHotSongs = [];
     private AlbumItem? _currentArtistLatestAlbum;
     private long _currentArtistId;
@@ -1211,16 +1213,53 @@ public partial class MainWindow : Window
         }
     }
 
-    private Task LoadDailyBannerPreviewAsync()
+    private async Task LoadDailyBannerPreviewAsync(bool refresh = false)
     {
-        _dailyPreviewTracks = [];
-        DailyBannerSubText.Text = "选择洛雪兼容音源，搜索歌曲后播放";
-        DailyPreview1.Text = "01  支持网易云、酷我、QQ、酷狗、咪咕";
-        DailyPreview2.Text = "02  收藏可同步到已登录账号";
-        DailyPreview3.Text = "03  账号不决定曲库，也不限制浏览";
-        DailyCoverFront.Source = null;
-        DailyCoverBack.Source = null;
-        return Task.CompletedTask;
+        var date = DailyRecommendationService.RecommendationDate(DateTime.Now);
+        if (!refresh && _dailyCacheDate == date && _dailyPreviewTracks.Count > 0) return;
+        bool wyLogged = _api.CurrentUser.IsLoggedIn, txLogged = _qq.HasCookie;
+        if (!wyLogged && !txLogged)
+        {
+            _dailyPreviewTracks = []; _dailyCacheDate = date;
+            DailyBannerSubText.Text = "登录网易云或 QQ 音乐以获取每日推荐";
+            DailyPreview1.Text = "每日推荐需要已登录账号"; DailyPreview2.Text = "网易云与 QQ 音乐会融合展示"; DailyPreview3.Text = "登录仅用于推荐、收藏同步与上报";
+            DailyCoverFront.Source = DailyCoverBack.Source = null;
+            return;
+        }
+        var tasks = new List<Task<(string Source, List<TrackItem> Tracks, string? Error)>>();
+        if (wyLogged) tasks.Add(Fetch("网易云", async () => await _api.GetDailyRecommendSongsAsync()));
+        if (txLogged) tasks.Add(Fetch("QQ 音乐", async () => await _qq.GetDailyRecommendAsync()));
+        var batches = await Task.WhenAll(tasks);
+        var wy = batches.FirstOrDefault(x => x.Source == "网易云").Tracks ?? [];
+        var tx = batches.FirstOrDefault(x => x.Source == "QQ 音乐").Tracks ?? [];
+        foreach (var t in wy) { t.LXSourceId = "wy"; t.LXTrackId = t.Id.ToString(); t.NeteaseIdForFavorite = t.Id; }
+        foreach (var t in tx) { t.LXSourceId = "tx"; t.LXTrackId = t.ExternalId; }
+        _dailyPreviewTracks = DailyRecommendationService.Merge(wy, tx);
+        _dailyCacheDate = date;
+        _dailySourceSummary = $"网易云 {wy.Count} 首 · QQ 音乐 {tx.Count} 首";
+        if (_dailyPreviewTracks.Count == 0)
+        {
+            DailyBannerSubText.Text = string.Join("；", batches.Where(x => x.Error != null).Select(x => x.Error));
+            if (string.IsNullOrWhiteSpace(DailyBannerSubText.Text)) DailyBannerSubText.Text = "今日推荐暂时为空";
+            return;
+        }
+        DailyBannerSubText.Text = _dailySourceSummary;
+        DailyPreview1.Text = "01  " + _dailyPreviewTracks[0].Name + " · " + _dailyPreviewTracks[0].Artists;
+        DailyPreview2.Text = _dailyPreviewTracks.Count > 1 ? "02  " + _dailyPreviewTracks[1].Name + " · " + _dailyPreviewTracks[1].Artists : "02  更多推荐歌曲";
+        DailyPreview3.Text = _dailyPreviewTracks.Count > 2 ? "03  " + _dailyPreviewTracks[2].Name + " · " + _dailyPreviewTracks[2].Artists : "03  点击查看推荐列表";
+        _ = LoadDailyCoversAsync();
+        var failed = batches.Where(x => x.Error != null).Select(x => x.Error).ToArray();
+        if (failed.Length > 0) ShowToast("部分推荐来源失败：" + string.Join("；", failed));
+
+        static async Task<(string Source, List<TrackItem> Tracks, string? Error)> Fetch(string source, Func<Task<List<TrackItem>>> call)
+        { try { return (source, await call(), null); } catch (Exception ex) { return (source, [], source + "推荐失败：" + ex.Message); } }
+    }
+
+    private async Task LoadDailyCoversAsync()
+    {
+        if (_dailyPreviewTracks.Count == 0) return;
+        DailyCoverFront.Source = await _imageCache.GetImageAsync(_dailyPreviewTracks[0].CoverUrl, 180);
+        DailyCoverBack.Source = _dailyPreviewTracks.Count > 1 ? await _imageCache.GetImageAsync(_dailyPreviewTracks[1].CoverUrl, 180) : null;
     }
 
     private async void UserCard_Click(object sender, MouseButtonEventArgs e)
@@ -1446,20 +1485,27 @@ public partial class MainWindow : Window
 
     private void DailyBanner_Click(object sender, MouseButtonEventArgs e)
     {
-        SearchBox.Focus();
-        SearchBox.SelectAll();
+        _ = OpenDailyRecommendAsync();
     }
 
     private async void DailyBannerPlay_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
-        if (string.IsNullOrWhiteSpace(SearchBox.Text))
+        if (_dailyPreviewTracks.Count == 0) await LoadDailyBannerPreviewAsync();
+        if (_dailyPreviewTracks.Count == 0) { ShowToast("请先登录网易云或 QQ 音乐获取每日推荐"); return; }
+        _isRoamingMode = false; _queueSourceName = "每日推荐"; _player.SetQueueAndSelect(_dailyPreviewTracks, _dailyPreviewTracks[0]);
+        await PlayTrackAsync(_dailyPreviewTracks[0]);
+    }
+
+    private async void DailyRecommendRefresh_Click(object sender, RoutedEventArgs e)
+    {
+        _dailyCacheDate = null;
+        await LoadDailyBannerPreviewAsync(refresh: true);
+        if (_activeViewKey == "daily_recommend" && _dailyPreviewTracks.Count > 0)
         {
-            SearchBox.Focus();
-            ShowToast("先输入歌名或歌手，再搜索洛雪曲库");
-            return;
+            ShowTrackView("每日推荐", $"{_dailySourceSummary} · 共 {_dailyPreviewTracks.Count} 首");
+            ReplaceCurrentTracks(_dailyPreviewTracks, animateReveal: true);
         }
-        await ExecuteSearchAsync();
     }
 
     private async void NewSongCard_Click(object sender, MouseButtonEventArgs e)
@@ -1581,15 +1627,17 @@ public partial class MainWindow : Window
 
     private async Task OpenDailyRecommendAsync()
     {
-        ShowToast("每日推荐暂未接入；请在搜索栏选择洛雪音源搜索歌曲");
-        await Task.CompletedTask;
+        await LoadDailyBannerPreviewAsync();
+        SetSidebarDrawerOpen(false);
+        if (_dailyPreviewTracks.Count == 0) { ShowToast("请登录网易云或 QQ 音乐获取每日推荐"); return; }
+        _activeViewKey = "daily_recommend";
+        _isRoamingMode = false;
+        ShowTrackView("每日推荐", $"{_dailySourceSummary} · 共 {_dailyPreviewTracks.Count} 首");
+        ReplaceCurrentTracks(_dailyPreviewTracks, animateReveal: true);
+        DailyBannerSubText.Text = _dailySourceSummary;
     }
 
-    private Task OpenQQDailyRecommendAsync()
-    {
-        ShowToast("推荐列表暂未接入洛雪曲库；请在搜索栏选择音源搜索");
-        return Task.CompletedTask;
-    }
+    private Task OpenQQDailyRecommendAsync() => OpenDailyRecommendAsync();
 
     private async void NavStats_Click(object sender, RoutedEventArgs e) => await OpenListeningStatsAsync();
 

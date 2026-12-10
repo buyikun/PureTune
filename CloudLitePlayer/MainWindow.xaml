@@ -357,9 +357,12 @@
                                         <!-- Left: Title + Subtitle + Play Pill -->
                                         <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                             <Border HorizontalAlignment="Left" Background="{DynamicResource ThemeAccentSoftBrush}" CornerRadius="9" Padding="9,2.5" Margin="0,0,0,7">
-                                                <TextBlock x:Name="DailyBannerDateLabel" Text="洛雪兼容多源" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource ThemeAccentBrush}"/>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock x:Name="DailyBannerDateLabel" Text="每日推荐" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource ThemeAccentBrush}"/>
+                                                <Button Content="刷新" Margin="8,0,0,0" Padding="4,0" FontSize="9" Click="DailyRecommendRefresh_Click"/>
+                                            </StackPanel>
                                             </Border>
-                                            <TextBlock Text="洛雪音乐" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource ThemeTextPrimary}" Margin="0,0,0,4"/>
+                                            <TextBlock Text="每日推荐" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource ThemeTextPrimary}" Margin="0,0,0,4"/>
                                             <TextBlock x:Name="DailyBannerSubText" Text="选择音源并搜索歌曲" FontSize="12"
                                                        Foreground="{DynamicResource ThemeTextSecondary}" TextTrimming="CharacterEllipsis"/>
                                             <Button HorizontalAlignment="Left" Margin="0,13,0,0" Padding="18,7.5"
@@ -372,7 +375,7 @@
                                                                 <Viewbox Width="10" Height="10" Margin="0,0,6,0">
                                                                     <Path Data="{StaticResource IconPlayGeometry}" Fill="#FFFFFFFF" Stretch="Uniform"/>
                                                                 </Viewbox>
-                                                                <TextBlock Text="开始搜索" FontSize="12.5" FontWeight="SemiBold" Foreground="#FFFFFFFF"/>
+                                                                <TextBlock Text="播放今日推荐" FontSize="12.5" FontWeight="SemiBold" Foreground="#FFFFFFFF"/>
                                                             </StackPanel>
                                                         </Border>
                                                         <ControlTemplate.Triggers>
