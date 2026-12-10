@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.IO;
+using System.Net.Http;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using CloudLitePlayer.Models;
 using Jint;
 
@@ -15,6 +15,7 @@ public sealed class LxScriptRuntime : IDisposable
     private static readonly HashSet<string> ValidQualities = new(["128k", "320k", "flac", "flac24bit"], StringComparer.Ordinal);
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Engine _engine;
+    private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
     private readonly TaskCompletionSource<(string Action, string Payload)> _events = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public LxScriptMetadata Metadata { get; }
 
@@ -25,6 +26,7 @@ public sealed class LxScriptRuntime : IDisposable
         {
             if (action is "inited" or "updateAlert") _events.TrySetResult((action, payload));
         }));
+        _engine.SetValue("__lxRequest", new Func<string, string, Task<string>>(SendRequestAsync));
         _engine.Execute(HostBootstrap);
         _engine.Execute(script);
         if (!_events.Task.IsCompletedSuccessfully)
@@ -60,8 +62,7 @@ public sealed class LxScriptRuntime : IDisposable
                 return result.ToString();
             }));
             _engine.SetValue("__trackInfo", JsonSerializer.Serialize(info));
-            _engine.Execute("globalThis.__playResult = (async()=>{ const f=globalThis.lx.__handler; if(!f) throw new Error('脚本未注册 request 处理器'); return await f(" + JsonSerializer.Serialize(track.LXSourceId) + ", 'musicUrl', {type:" + JsonSerializer.Serialize(quality) + ", musicInfo:JSON.parse(__trackInfo)}); })();");
-            var value = await _engine.GetValue("__playResult").UnwrapIfPromiseAsync(ct).WaitAsync(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+            var value = await _engine.EvaluateAsync("(async()=>{ const f=globalThis.lx.__handler; if(!f) throw new Error('脚本未注册 request 处理器'); return await f({source:" + JsonSerializer.Serialize(track.LXSourceId) + ", action:'musicUrl', info:{type:" + JsonSerializer.Serialize(quality) + ", musicInfo:JSON.parse(__trackInfo)}}); })()", cancellationToken: ct).WaitAsync(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
             var url = value.ToString();
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
                 throw new InvalidDataException("脚本未返回有效 HTTP(S) 播放地址");
@@ -91,7 +92,7 @@ public sealed class LxScriptRuntime : IDisposable
           const send = (name,data)=>{ if(name==='inited') __lxSend(name, JSON.stringify(data||{})); return Promise.resolve(); };
           const lx = { EVENT_NAMES:{request:'request',inited:'inited',updateAlert:'updateAlert'}, version:'2.0.0', env:'desktop',
             currentScriptInfo:{name:'',description:'',version:'',author:'',homepage:'',rawScript:''},
-            request:(url,options,callback)=>{ if(callback) callback(new Error('lx.request 尚未初始化')); return ()=>{}; },
+            request:(url,options,callback)=>{ let cancelled=false; const p=(async()=>{try { const r=JSON.parse(await __lxRequest(String(url),JSON.stringify(options||{}))); if(callback) callback(null,r.response,r.body); return r.body; } catch(e) { if(callback) callback(e,null,null); else throw e; }})(); return ()=>{cancelled=true;}; },
             on:(name,handler)=>{ if(name==='request'){ lx.__handler=handler; return Promise.resolve(); } return Promise.resolve(); },
             send, utils:{crypto:{md5:s=>'', aesEncrypt:(b,m,k,i)=>b, rsaEncrypt:(b,k)=>b, randomBytes:n=>new Uint8Array(n)},
               buffer:{from:(v,e)=>new Uint8Array(typeof v==='string'?new TextEncoder().encode(v):v),bufToString:(v,e)=>new TextDecoder().decode(v)},
@@ -106,5 +107,33 @@ public sealed class LxScriptRuntime : IDisposable
     private static string[] ReadStringArray(JsonElement root, string property) => root.TryGetProperty(property, out var v) && v.ValueKind == JsonValueKind.Array
         ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString() ?? "").ToArray() : [];
     private static string ReadString(JsonElement root, string property, string fallback) => root.TryGetProperty(property, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? fallback : fallback;
-    public void Dispose() { _gate.Dispose(); }
+    private async Task<string> SendRequestAsync(string url, string optionsJson)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+            throw new InvalidOperationException("lx.request 仅允许 HTTP/HTTPS");
+        using var options = JsonDocument.Parse(optionsJson);
+        var root = options.RootElement;
+        var method = root.TryGetProperty("method", out var mv) ? mv.GetString() ?? "GET" : "GET";
+        using var request = new HttpRequestMessage(new HttpMethod(method), uri);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        if (root.TryGetProperty("headers", out var headers) && headers.ValueKind == JsonValueKind.Object)
+            foreach (var h in headers.EnumerateObject())
+                if (!request.Headers.TryAddWithoutValidation(h.Name, h.Value.ToString())) request.Content ??= new StringContent("");
+        if (root.TryGetProperty("body", out var body) && body.ValueKind != JsonValueKind.Null)
+            request.Content = body.ValueKind == JsonValueKind.String ? new StringContent(body.GetString()!, Encoding.UTF8) : new StringContent(body.GetRawText(), Encoding.UTF8, "application/json");
+        if (root.TryGetProperty("form", out var form) && form.ValueKind == JsonValueKind.Object)
+            request.Content = new FormUrlEncodedContent(form.EnumerateObject().ToDictionary(x => x.Name, x => x.Value.ToString()));
+        if (root.TryGetProperty("timeout", out var timeout) && timeout.TryGetInt32(out var ms))
+        { cts.CancelAfter(TimeSpan.FromMilliseconds(Math.Clamp(ms, 1, 60_000))); }
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+        if (response.Content.Headers.ContentLength is > 4_000_000) throw new InvalidOperationException("lx.request 响应超过 4 MB");
+        var bytes = await response.Content.ReadAsByteArrayAsync(cts.Token).ConfigureAwait(false);
+        if (bytes.Length > 4_000_000) throw new InvalidOperationException("lx.request 响应超过 4 MB");
+        var text = Encoding.UTF8.GetString(bytes);
+        object? parsed = text;
+        try { parsed = JsonSerializer.Deserialize<JsonElement>(text); } catch (JsonException) { }
+        var responseInfo = new { statusCode = (int)response.StatusCode, statusMessage = response.ReasonPhrase ?? "", headers = response.Headers.Concat(response.Content.Headers).ToDictionary(x => x.Key, x => string.Join(",", x.Value)), bytes = Convert.ToBase64String(bytes), raw = Convert.ToBase64String(bytes), body = parsed };
+        return JsonSerializer.Serialize(new { response = responseInfo, body = parsed });
+    }
+    public void Dispose() { _gate.Dispose(); _http.Dispose(); }
 }
