@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Globalization;
+using System.IO.Compression;
 using CloudLitePlayer.Models;
 using Jint;
 
@@ -17,6 +18,7 @@ public sealed class LxScriptRuntime : IDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Engine _engine;
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
+    private readonly Dictionary<string, CancellationTokenSource> _requests = new(StringComparer.Ordinal);
     private readonly TaskCompletionSource<(string Action, string Payload)> _events = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public LxScriptMetadata Metadata { get; }
 
@@ -27,11 +29,13 @@ public sealed class LxScriptRuntime : IDisposable
         {
             if (action is "inited" or "updateAlert") _events.TrySetResult((action, payload));
         }));
-        _engine.SetValue("__lxRequest", new Func<string, string, Task<string>>(SendRequestAsync));
+        _engine.SetValue("__lxRequest", new Func<string, string, string, Task<string>>(SendRequestAsync));
+        _engine.SetValue("__lxCancelRequest", new Action<string>(id => { lock (_requests) if (_requests.TryGetValue(id, out var cts)) cts.Cancel(); }));
         _engine.SetValue("__lxMd5", new Func<string, string>(s => Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(s))).ToLowerInvariant()));
         _engine.SetValue("__lxRandom", new Func<int, string>(n => Convert.ToBase64String(RandomNumberGenerator.GetBytes(Math.Clamp(n, 0, 4096)))));
         _engine.SetValue("__lxAes", new Func<string, string, string, string, string>(AesEncrypt));
         _engine.SetValue("__lxRsa", new Func<string, string, string>(RsaEncrypt));
+        _engine.SetValue("__lxZlib", new Func<string, bool, string>(ZlibTransform));
         _engine.Execute(HostBootstrap);
         _engine.Execute(script);
         if (!_events.Task.IsCompletedSuccessfully)
@@ -99,12 +103,12 @@ public sealed class LxScriptRuntime : IDisposable
           const send = (name,data)=>{ if(name==='inited') __lxSend(name, JSON.stringify(data||{})); return Promise.resolve(); };
           const lx = { EVENT_NAMES:{request:'request',inited:'inited',updateAlert:'updateAlert'}, version:'2.0.0', env:'desktop',
             currentScriptInfo:{name:'',description:'',version:'',author:'',homepage:'',rawScript:''},
-            request:(url,options,callback)=>{ let cancelled=false; const p=(async()=>{try { const r=JSON.parse(await __lxRequest(String(url),JSON.stringify(options||{}))); if(callback) callback(null,r.response,r.body); return r.body; } catch(e) { if(callback) callback(e,null,null); else throw e; }})(); return ()=>{cancelled=true;}; },
+            request:(url,options,callback)=>{ const id=String(++lx.__requestId); const p=(async()=>{try { const r=JSON.parse(await __lxRequest(id,String(url),JSON.stringify(options||{}))); if(callback) callback(null,r.response,r.body); return r.body; } catch(e) { if(callback) callback(e,null,null); else throw e; }})(); return ()=>__lxCancelRequest(id); },
             on:(name,handler)=>{ if(name==='request'){ lx.__handler=handler; return Promise.resolve(); } return Promise.resolve(); },
             send, utils:{crypto:{md5:s=>__lxMd5(typeof s==='string'?s:lx.utils.buffer.bufToString(s)), aesEncrypt:(b,m,k,i)=>lx.utils.buffer.from(__lxAes(b.toString('base64'),m,k.toString('base64'),i.toString('base64')),'base64'), rsaEncrypt:(b,k)=>lx.utils.buffer.from(__lxRsa(b.toString('base64'),k),'base64'), randomBytes:n=>lx.utils.buffer.from(__lxRandom(n),'base64')},
               buffer:{from:buf,bufToString:(v,e)=>enc(v instanceof Uint8Array?v:buf(v),e)},
-              zlib:{inflate:async b=>b,deflate:async b=>b}} };
-          globalThis.lx=lx; globalThis.window={lx};
+              zlib:{inflate:async b=>lx.utils.buffer.from(__lxZlib(b.toString('base64'),false),'base64'),deflate:async b=>lx.utils.buffer.from(__lxZlib(b.toString('base64'),true),'base64')}} };
+          lx.__requestId=0; globalThis.lx=lx; globalThis.window={lx};
           globalThis.Buffer={from:buf,alloc:n=>new Uint8Array(n),concat:a=>{let n=a.reduce((s,b)=>s+b.length,0),o=new Uint8Array(n),p=0;for(const b of a){o.set(b,p);p+=b.length}return o},isBuffer:v=>v instanceof Uint8Array};
           globalThis.Buffer.prototype=Uint8Array.prototype; globalThis.Buffer.prototype.toString=function(e){return enc(this,e)};
           globalThis.setTimeout=(fn,ms)=>globalThis.__setTimeout(fn,ms); globalThis.clearTimeout=id=>globalThis.__clearTimeout(id);
@@ -115,33 +119,52 @@ public sealed class LxScriptRuntime : IDisposable
     private static string[] ReadStringArray(JsonElement root, string property) => root.TryGetProperty(property, out var v) && v.ValueKind == JsonValueKind.Array
         ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString() ?? "").ToArray() : [];
     private static string ReadString(JsonElement root, string property, string fallback) => root.TryGetProperty(property, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? fallback : fallback;
-    private async Task<string> SendRequestAsync(string url, string optionsJson)
+    private async Task<string> SendRequestAsync(string id, string url, string optionsJson)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
             throw new InvalidOperationException("lx.request 仅允许 HTTP/HTTPS");
         using var options = JsonDocument.Parse(optionsJson);
         var root = options.RootElement;
-        var method = root.TryGetProperty("method", out var mv) ? mv.GetString() ?? "GET" : "GET";
-        using var request = new HttpRequestMessage(new HttpMethod(method), uri);
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        if (root.TryGetProperty("headers", out var headers) && headers.ValueKind == JsonValueKind.Object)
-            foreach (var h in headers.EnumerateObject())
-                if (!request.Headers.TryAddWithoutValidation(h.Name, h.Value.ToString())) request.Content ??= new StringContent("");
-        if (root.TryGetProperty("body", out var body) && body.ValueKind != JsonValueKind.Null)
-            request.Content = body.ValueKind == JsonValueKind.String ? new StringContent(body.GetString()!, Encoding.UTF8) : new StringContent(body.GetRawText(), Encoding.UTF8, "application/json");
-        if (root.TryGetProperty("form", out var form) && form.ValueKind == JsonValueKind.Object)
-            request.Content = new FormUrlEncodedContent(form.EnumerateObject().ToDictionary(x => x.Name, x => x.Value.ToString()));
-        if (root.TryGetProperty("timeout", out var timeout) && timeout.TryGetInt32(out var ms))
-        { cts.CancelAfter(TimeSpan.FromMilliseconds(Math.Clamp(ms, 1, 60_000))); }
-        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
-        if (response.Content.Headers.ContentLength is > 4_000_000) throw new InvalidOperationException("lx.request 响应超过 4 MB");
-        var bytes = await response.Content.ReadAsByteArrayAsync(cts.Token).ConfigureAwait(false);
-        if (bytes.Length > 4_000_000) throw new InvalidOperationException("lx.request 响应超过 4 MB");
-        var text = Encoding.UTF8.GetString(bytes);
-        object? parsed = text;
-        try { parsed = JsonSerializer.Deserialize<JsonElement>(text); } catch (JsonException) { }
-        var responseInfo = new { statusCode = (int)response.StatusCode, statusMessage = response.ReasonPhrase ?? "", headers = response.Headers.Concat(response.Content.Headers).ToDictionary(x => x.Key, x => string.Join(",", x.Value)), bytes = Convert.ToBase64String(bytes), raw = Convert.ToBase64String(bytes), body = parsed };
-        return JsonSerializer.Serialize(new { response = responseInfo, body = parsed });
+        var timeoutMs = root.TryGetProperty("timeout", out var timeout) && timeout.TryGetInt32(out var ms) ? Math.Clamp(ms, 1, 60_000) : 15_000;
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(timeoutMs));
+        lock (_requests) _requests[id] = cts;
+        try
+        {
+            var method = root.TryGetProperty("method", out var mv) ? mv.GetString() ?? "GET" : "GET";
+            using var request = new HttpRequestMessage(new HttpMethod(method), uri);
+            if (root.TryGetProperty("headers", out var headers) && headers.ValueKind == JsonValueKind.Object)
+                foreach (var h in headers.EnumerateObject())
+                {
+                    var value = h.Value.ValueKind == JsonValueKind.String ? h.Value.GetString()! : h.Value.ToString();
+                    if (!request.Headers.TryAddWithoutValidation(h.Name, value))
+                    { request.Content ??= new ByteArrayContent([]); request.Content.Headers.TryAddWithoutValidation(h.Name, value); }
+                }
+            if (root.TryGetProperty("form", out var form) || root.TryGetProperty("formData", out form))
+            {
+                if (form.ValueKind == JsonValueKind.Object)
+                    request.Content = new FormUrlEncodedContent(form.EnumerateObject().ToDictionary(x => x.Name, x => x.Value.ValueKind == JsonValueKind.String ? x.Value.GetString()! : x.Value.ToString()));
+            }
+            else if (root.TryGetProperty("body", out var body) && body.ValueKind != JsonValueKind.Null)
+            {
+                var contentType = request.Headers.TryGetValues("Content-Type", out var vals) ? vals.FirstOrDefault() : null;
+                bool json = contentType?.Contains("json", StringComparison.OrdinalIgnoreCase) == true || body.ValueKind is JsonValueKind.Object or JsonValueKind.Array;
+                if (json) request.Content = new StringContent(body.ValueKind == JsonValueKind.String ? body.GetString()! : body.GetRawText(), Encoding.UTF8, contentType ?? "application/json");
+                else if (body.ValueKind == JsonValueKind.Object) request.Content = new FormUrlEncodedContent(body.EnumerateObject().ToDictionary(x => x.Name, x => x.Value.ToString()));
+                else request.Content = new StringContent(body.ValueKind == JsonValueKind.String ? body.GetString()! : body.ToString(), Encoding.UTF8);
+            }
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+            if (response.Content.Headers.ContentLength is > 4_000_000) throw new InvalidOperationException("lx.request 响应超过 4 MB");
+            await using var stream = await response.Content.ReadAsStreamAsync(cts.Token).ConfigureAwait(false);
+            using var memory = new MemoryStream();
+            var buffer = new byte[32 * 1024]; int read;
+            while ((read = await stream.ReadAsync(buffer, cts.Token).ConfigureAwait(false)) > 0)
+            { memory.Write(buffer, 0, read); if (memory.Length > 4_000_000) throw new InvalidOperationException("lx.request 响应超过 4 MB"); }
+            var bytes = memory.ToArray(); var text = Encoding.UTF8.GetString(bytes);
+            object? parsed = text; try { parsed = JsonSerializer.Deserialize<JsonElement>(text); } catch (JsonException) { }
+            var responseInfo = new { statusCode = (int)response.StatusCode, statusMessage = response.ReasonPhrase ?? "", headers = response.Headers.Concat(response.Content.Headers).ToDictionary(x => x.Key, x => string.Join(",", x.Value)), bytes = Convert.ToBase64String(bytes), raw = text, body = parsed };
+            return JsonSerializer.Serialize(new { response = responseInfo, body = parsed });
+        }
+        finally { lock (_requests) _requests.Remove(id); }
     }
     private static string AesEncrypt(string plainBase64, string mode, string keyBase64, string ivBase64)
     {
@@ -167,6 +190,23 @@ public sealed class LxScriptRuntime : IDisposable
         var output = System.Numerics.BigInteger.ModPow(m, e, n).ToByteArray(isUnsigned: true, isBigEndian: true);
         var fixedOutput = new byte[modulus.Length]; output.CopyTo(fixedOutput, fixedOutput.Length - output.Length);
         return Convert.ToBase64String(fixedOutput);
+    }
+    private static string ZlibTransform(string inputBase64, bool compress)
+    {
+        var input = Convert.FromBase64String(inputBase64);
+        using var output = new MemoryStream();
+        if (compress)
+        {
+            using (var z = new ZLibStream(output, CompressionLevel.Optimal, leaveOpen: true)) z.Write(input);
+        }
+        else
+        {
+            using var source = new MemoryStream(input);
+            using var z = new ZLibStream(source, CompressionMode.Decompress);
+            z.CopyTo(output);
+            if (output.Length > 4_000_000) throw new InvalidOperationException("zlib 解压结果超过 4 MB");
+        }
+        return Convert.ToBase64String(output.ToArray());
     }
     public void Dispose() { _gate.Dispose(); _http.Dispose(); }
 }
