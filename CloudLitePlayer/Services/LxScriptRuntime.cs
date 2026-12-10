@@ -36,6 +36,8 @@ public sealed class LxScriptRuntime : IDisposable
         _engine.SetValue("__lxClearTimer", new Action<string>(id => { lock (_timers) if (_timers.TryGetValue(id, out var cts)) cts.Cancel(); }));
         _engine.SetValue("__lxLog", new Action<string>(level => DiagnosticLogger.Info("LXScript", $"Script console.{level}")));
         _engine.SetValue("__lxMd5", new Func<string, string>(s => Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(s))).ToLowerInvariant()));
+        _engine.SetValue("__lxBase64Encode", new Func<string, string>(s => Convert.ToBase64String(Encoding.Latin1.GetBytes(s))));
+        _engine.SetValue("__lxBase64Decode", new Func<string, string>(s => Encoding.Latin1.GetString(Convert.FromBase64String(s))));
         _engine.SetValue("__lxRandom", new Func<int, string>(n => Convert.ToBase64String(RandomNumberGenerator.GetBytes(Math.Clamp(n, 0, 4096)))));
         _engine.SetValue("__lxAes", new Func<string, string, string, string, string>(AesEncrypt));
         _engine.SetValue("__lxRsa", new Func<string, string, string>(RsaEncrypt));
@@ -102,12 +104,14 @@ public sealed class LxScriptRuntime : IDisposable
     private const string HostBootstrap = """
         (()=>{
           const handlers = new Map();
-          const enc=(bytes,encoding='utf8')=>{if(encoding==='base64'){let s='';for(const b of bytes)s+=String.fromCharCode(b);return btoa(s)}if(encoding==='hex')return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');if(encoding==='latin1'||encoding==='binary')return Array.from(bytes,b=>String.fromCharCode(b)).join('');return new TextDecoder().decode(bytes)};
-          const buf=(v,e)=>{if(v instanceof Uint8Array)return new Uint8Array(v);if(typeof v==='string'){if(e==='base64'){const s=atob(v);return Uint8Array.from(s,c=>c.charCodeAt(0))}if(e==='hex'){const a=[];for(let i=0;i+1<v.length;i+=2)a.push(parseInt(v.slice(i,i+2),16));return new Uint8Array(a)}return new TextEncoder().encode(v)}return new Uint8Array(v||[])};
+          const utf8enc=s=>{const out=[];for(const ch of s){const cp=ch.codePointAt(0);if(cp<128)out.push(cp);else if(cp<2048)out.push(192|(cp>>6),128|(cp&63));else if(cp<65536)out.push(224|(cp>>12),128|((cp>>6)&63),128|(cp&63));else out.push(240|(cp>>18),128|((cp>>12)&63),128|((cp>>6)&63),128|(cp&63))}return out};
+          const utf8dec=bytes=>{let s='';for(let i=0;i<bytes.length;){const a=bytes[i++];if(a<128){s+=String.fromCharCode(a);continue}let cp,n;if((a&224)===192){cp=a&31;n=1}else if((a&240)===224){cp=a&15;n=2}else{cp=a&7;n=3}for(let j=0;j<n&&i<bytes.length;j++)cp=(cp<<6)|(bytes[i++]&63);if(cp<65536)s+=String.fromCharCode(cp);else{cp-=65536;s+=String.fromCharCode(55296+(cp>>10),56320+(cp&1023))}}return s};
+          const enc=(bytes,encoding='utf8')=>{if(encoding==='base64')return __lxBase64Encode(Array.from(bytes,b=>String.fromCharCode(b)).join(''));if(encoding==='hex')return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');if(encoding==='latin1'||encoding==='binary')return Array.from(bytes,b=>String.fromCharCode(b)).join('');return utf8dec(bytes)};
+          const buf=(v,e)=>{if(v instanceof Uint8Array)return new Uint8Array(v);if(typeof v==='string'){if(e==='base64')return Uint8Array.from(__lxBase64Decode(v),c=>c.charCodeAt(0));if(e==='hex'){const a=[];for(let i=0;i+1<v.length;i+=2)a.push(parseInt(v.slice(i,i+2),16));return new Uint8Array(a)}return new Uint8Array(utf8enc(v))}return new Uint8Array(v||[])};
           const send = (name,data)=>{ if(name==='inited') __lxSend(name, JSON.stringify(data||{})); return Promise.resolve(); };
           const lx = { EVENT_NAMES:{request:'request',inited:'inited',updateAlert:'updateAlert'}, version:'2.0.0', env:'desktop',
             currentScriptInfo:{name:'',description:'',version:'',author:'',homepage:'',rawScript:''},
-            request:(url,options,callback)=>{ const id=String(++lx.__requestId); const p=(async()=>{try { const r=JSON.parse(await __lxRequest(id,String(url),JSON.stringify(options||{}))); if(callback) callback(null,r.response,r.body); return r.body; } catch(e) { if(callback) callback(e,null,null); else throw e; }})(); return ()=>__lxCancelRequest(id); },
+            request:(url,options,callback)=>{ const id=String(++lx.__requestId); const p=(async()=>{try { const raw=await __lxRequest(id,String(url),JSON.stringify(options||{})); const r=JSON.parse(raw); if(callback) callback(null,r.response,r.body); return r.body; } catch(e) { if(callback) callback(e,null,null); else throw e; }})(); p.catch(()=>{}); return ()=>__lxCancelRequest(id); },
             on:(name,handler)=>{ if(name==='request'){ lx.__handler=handler; return Promise.resolve(); } return Promise.resolve(); },
             send, utils:{crypto:{md5:s=>__lxMd5(typeof s==='string'?s:lx.utils.buffer.bufToString(s)), aesEncrypt:(b,m,k,i)=>lx.utils.buffer.from(__lxAes(b.toString('base64'),m,k.toString('base64'),i.toString('base64')),'base64'), rsaEncrypt:(b,k)=>lx.utils.buffer.from(__lxRsa(b.toString('base64'),k),'base64'), randomBytes:n=>lx.utils.buffer.from(__lxRandom(n),'base64')},
               buffer:{from:buf,bufToString:(v,e)=>enc(v instanceof Uint8Array?v:buf(v),e)},
