@@ -298,9 +298,21 @@
                             <TextBlock x:Name="DiscoverGreetingText" Text="晚上好" FontSize="28" FontWeight="Bold"
                                        Foreground="{DynamicResource ThemeTextPrimary}" Margin="0,2,0,16"/>
 
+                            <!-- Unified multi-platform home filter: this only filters homepage recommendations, not playback/account state. -->
+                            <StackPanel x:Name="HomeSourceFilterPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,18">
+                                <TextBlock Text="推荐来源" FontSize="11.5" Foreground="{DynamicResource ThemeTextSecondary}"
+                                           VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <Button x:Name="HomeFilterAllBtn" Content="全部音源" Padding="12,5" Margin="0,0,7,0"
+                                        Style="{StaticResource IconButtonStyle}" Click="HomeFilterAllBtn_Click"/>
+                                <Button x:Name="HomeFilterNeteaseBtn" Content="网易云" Padding="12,5" Margin="0,0,7,0"
+                                        Style="{StaticResource IconButtonStyle}" Click="HomeFilterNeteaseBtn_Click"/>
+                                <Button x:Name="HomeFilterQQBtn" Content="QQ 音乐" Padding="12,5"
+                                        Style="{StaticResource IconButtonStyle}" Click="HomeFilterQQBtn_Click"/>
+                            </StackPanel>
+
                             <!-- Daily Recommend Minimalist Editorial Card (Pure neutral surface + subtle single-hue wash, zero rainbow blobs) -->
                             <Border x:Name="DailyBannerCard" CornerRadius="20" Height="174" Margin="0,0,0,26" Cursor="Hand"
-                                    BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" MouseLeftButtonUp="DailyBanner_Click">
+                                    BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1">
                                 <Border.Background>
                                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.9">
                                         <GradientStop x:Name="DailyBannerBg1" Color="#F5F5F7" Offset="0"/>
@@ -345,10 +357,10 @@
                                         <!-- Left: Title + Subtitle + Play Pill -->
                                         <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                             <Border HorizontalAlignment="Left" Background="{DynamicResource ThemeAccentSoftBrush}" CornerRadius="9" Padding="9,2.5" Margin="0,0,0,7">
-                                                <TextBlock x:Name="DailyBannerDateLabel" Text="每日 6:00 更新" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource ThemeAccentBrush}"/>
+                                                <TextBlock x:Name="DailyBannerDateLabel" Text="洛雪兼容多源" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource ThemeAccentBrush}"/>
                                             </Border>
-                                            <TextBlock Text="每日推荐" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource ThemeTextPrimary}" Margin="0,0,0,4"/>
-                                            <TextBlock x:Name="DailyBannerSubText" Text="根据你的音乐口味每日定制" FontSize="12"
+                                            <TextBlock Text="洛雪音乐" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource ThemeTextPrimary}" Margin="0,0,0,4"/>
+                                            <TextBlock x:Name="DailyBannerSubText" Text="选择音源并搜索歌曲" FontSize="12"
                                                        Foreground="{DynamicResource ThemeTextSecondary}" TextTrimming="CharacterEllipsis"/>
                                             <Button HorizontalAlignment="Left" Margin="0,13,0,0" Padding="18,7.5"
                                                     Background="{DynamicResource ThemeAccentBrush}" Foreground="#FFFFFFFF" Cursor="Hand"
@@ -360,7 +372,7 @@
                                                                 <Viewbox Width="10" Height="10" Margin="0,0,6,0">
                                                                     <Path Data="{StaticResource IconPlayGeometry}" Fill="#FFFFFFFF" Stretch="Uniform"/>
                                                                 </Viewbox>
-                                                                <TextBlock Text="播放" FontSize="12.5" FontWeight="SemiBold" Foreground="#FFFFFFFF"/>
+                                                                <TextBlock Text="开始搜索" FontSize="12.5" FontWeight="SemiBold" Foreground="#FFFFFFFF"/>
                                                             </StackPanel>
                                                         </Border>
                                                         <ControlTemplate.Triggers>
@@ -375,9 +387,9 @@
 
                                         <!-- Middle: Top 3 Preview Tracks -->
                                         <StackPanel x:Name="DailyPreviewTracksPanel" Grid.Column="1" VerticalAlignment="Center" Margin="18,0">
-                                            <TextBlock x:Name="DailyPreview1" Text="01  登录网易云查看今日专属推荐" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextPrimary}" TextTrimming="CharacterEllipsis" Margin="0,0,0,9"/>
-                                            <TextBlock x:Name="DailyPreview2" Text="02  探索为你定制的新鲜旋律" FontSize="12.5" Foreground="{DynamicResource ThemeTextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,0,0,9"/>
-                                            <TextBlock x:Name="DailyPreview3" Text="03  点击即可一键播放全部" FontSize="12.5" Foreground="{DynamicResource ThemeTextSecondary}" Opacity="0.78" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock x:Name="DailyPreview1" Text="01  在左侧选择洛雪音源" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextPrimary}" TextTrimming="CharacterEllipsis" Margin="0,0,0,9"/>
+                                            <TextBlock x:Name="DailyPreview2" Text="02  搜索曲库并播放" FontSize="12.5" Foreground="{DynamicResource ThemeTextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,0,0,9"/>
+                                            <TextBlock x:Name="DailyPreview3" Text="03  喜欢同步到网易云/QQ" FontSize="12.5" Foreground="{DynamicResource ThemeTextSecondary}" Opacity="0.78" TextTrimming="CharacterEllipsis"/>
                                         </StackPanel>
 
                                         <!-- Right: Tilted Floating Vinyl-Style Stacked Album Artworks (True iOS R-Corners) -->
@@ -415,7 +427,7 @@
                             </Border>
 
                             <!-- Carousel 1: Today's Recommended Playlists (Horizontal Smooth Scroll + Hover Scale) -->
-                            <Grid Margin="2,0,0,10">
+                            <Grid x:Name="DiscoverPlaylistsHeader" Margin="2,0,0,10">
                                 <TextBlock Text="今日为你推荐" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource ThemeTextPrimary}" VerticalAlignment="Center"/>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                     <Button Content="‹" Width="28" Height="28" FontSize="16" FontWeight="SemiBold" Margin="0,0,4,0"
@@ -445,6 +457,10 @@
                                                     <Border Background="{DynamicResource ThemeSurfaceBrush}">
                                                         <Image helpers:AsyncImage.DecodeSize="220" helpers:AsyncImage.Url="{Binding CoverUrl}"
                                                                Stretch="UniformToFill" RenderOptions.BitmapScalingMode="Linear"/>
+                                                    </Border>
+                                                    <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" Padding="6,2"
+                                                            CornerRadius="7" Background="#CC101014" IsHitTestVisible="False">
+                                                        <TextBlock Text="{Binding SourceName}" FontSize="9.5" FontWeight="SemiBold" Foreground="White"/>
                                                     </Border>
                                                     <!-- Delicate 1px inner glass edge -->
                                                     <Border CornerRadius="22" BorderBrush="#28FFFFFF" BorderThickness="1" IsHitTestVisible="False"/>
@@ -508,6 +524,10 @@
                                                             <Image helpers:AsyncImage.DecodeSize="220" helpers:AsyncImage.Url="{Binding CoverUrl}"
                                                                    Stretch="UniformToFill" RenderOptions.BitmapScalingMode="Linear"/>
                                                         </Border>
+                                                        <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" Padding="6,2"
+                                                                CornerRadius="7" Background="#CC101014" IsHitTestVisible="False">
+                                                            <TextBlock Text="{Binding SourceName}" FontSize="9.5" FontWeight="SemiBold" Foreground="White"/>
+                                                        </Border>
                                                         <Border CornerRadius="22" BorderBrush="#28FFFFFF" BorderThickness="1" IsHitTestVisible="False"/>
                                                         <TextBlock Text="{Binding PlayCountText, StringFormat=🎧 {0}}"
                                                                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,10,0"
@@ -528,7 +548,7 @@
                             <!-- Carousel 3: Official Top Charts (Horizontal Smooth Scroll) -->
                             <StackPanel x:Name="TopListsSection" Visibility="Collapsed" Margin="0,0,0,22">
                                 <Grid Margin="2,0,0,10">
-                                    <TextBlock Text="官方排行榜" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource ThemeTextPrimary}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="网易云官方排行榜" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource ThemeTextPrimary}" VerticalAlignment="Center"/>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                         <Button Content="‹" Width="28" Height="28" FontSize="16" FontWeight="SemiBold" Margin="0,0,4,0"
                                                 Tag="TopListsScroll:-460" Style="{StaticResource IconButtonStyle}" Click="CarouselScrollBtn_Click"/>
@@ -572,7 +592,7 @@
                             </StackPanel>
 
                             <!-- Section 4: Recommended New Songs (Airy Transparent Rows with Crisp Hover) -->
-                            <TextBlock Text="新歌速递" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource ThemeTextPrimary}" Margin="2,0,0,12"/>
+                            <TextBlock x:Name="NewSongsHeader" Text="新歌速递" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource ThemeTextPrimary}" Margin="2,0,0,12"/>
                             <ItemsControl x:Name="NewSongsGrid">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -613,8 +633,12 @@
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0">
                                                     <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold"
                                                                Foreground="{DynamicResource ThemeTextPrimary}" TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Text="{Binding Artists}" FontSize="11.5" Foreground="{DynamicResource ThemeTextSecondary}"
-                                                               Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                        <TextBlock Text="{Binding SourceName}" FontSize="10" Foreground="{DynamicResource ThemeAccentBrush}"
+                                                                   Margin="0,0,6,0"/>
+                                                        <TextBlock Text="{Binding Artists}" FontSize="11.5" Foreground="{DynamicResource ThemeTextSecondary}"
+                                                                   TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
                                                 </StackPanel>
                                                 <Viewbox Grid.Column="2" Width="12" Height="12" Margin="0,0,8,0" Opacity="0.65">
                                                     <Path Data="{StaticResource IconPlayGeometry}" Fill="{DynamicResource ThemeIconFill}" Stretch="Uniform"/>
@@ -1613,6 +1637,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="30"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBox x:Name="SearchBox" Grid.Column="0" Background="Transparent" BorderThickness="0"
@@ -1622,11 +1647,24 @@
                                 <TextBlock x:Name="SearchPlaceholder" Grid.Column="0" Text="搜索" Margin="13,0,0,0"
                                            Foreground="{DynamicResource ThemeTextSecondary}" FontSize="13" VerticalAlignment="Center"
                                            IsHitTestVisible="False"/>
-                                <Button x:Name="SearchClearBtn" Grid.Column="1" Content="✕" FontSize="10" Width="22" Height="22"
+                                <ComboBox x:Name="LxCatalogSourceCombo" Grid.Column="1" Width="58" Margin="0,0,2,0"
+                                          FontSize="10" Padding="3,0" VerticalContentAlignment="Center"
+                                          Background="Transparent" BorderThickness="0"
+                                          Foreground="{DynamicResource ThemeTextSecondary}"
+                                          SelectedValuePath="Tag" SelectionChanged="LxCatalogSource_Changed"
+                                          ToolTip="选择洛雪曲库来源">
+                                    <ComboBoxItem Content="混合" Tag="all"/>
+                                    <ComboBoxItem Content="网易" Tag="wy"/>
+                                    <ComboBoxItem Content="酷我" Tag="kw"/>
+                                    <ComboBoxItem Content="QQ" Tag="tx"/>
+                                    <ComboBoxItem Content="酷狗" Tag="kg"/>
+                                    <ComboBoxItem Content="咪咕" Tag="mg"/>
+                                </ComboBox>
+                                <Button x:Name="SearchClearBtn" Grid.Column="2" Content="✕" FontSize="10" Width="22" Height="22"
                                         Foreground="{DynamicResource ThemeTextSecondary}" Visibility="Collapsed"
                                         shell:WindowChrome.IsHitTestVisibleInChrome="True"
                                         Style="{StaticResource IconButtonStyle}" ToolTip="清空搜索" Click="SearchClearBtn_Click"/>
-                                <Button Grid.Column="2" Padding="0" Foreground="{DynamicResource ThemeTextSecondary}"
+                                <Button Grid.Column="3" Padding="0" Foreground="{DynamicResource ThemeTextSecondary}"
                                         shell:WindowChrome.IsHitTestVisibleInChrome="True"
                                         Style="{StaticResource IconButtonStyle}" Click="SearchBtn_Click">
                                     <Viewbox Width="14" Height="14">
@@ -1663,7 +1701,7 @@
                             </Grid>
                         </Button>
 
-                        <Button x:Name="NavDailyBtn" Height="38" Padding="0" Margin="0,1,10,1" HorizontalContentAlignment="Stretch"
+                        <Button x:Name="NavDailyBtn" Height="38" Padding="0" Margin="0,1,10,1" HorizontalContentAlignment="Stretch" Visibility="Collapsed"
                                 ToolTip="每日推荐" Style="{StaticResource NavButtonStyle}" Click="NavDaily_Click">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -1686,7 +1724,7 @@
                             </Grid>
                         </Button>
 
-                        <Button x:Name="NavRoamBtn" Height="38" Padding="0" Margin="0,1,10,1" HorizontalContentAlignment="Stretch"
+                        <Button x:Name="NavRoamBtn" Height="38" Padding="0" Margin="0,1,10,1" HorizontalContentAlignment="Stretch" Visibility="Collapsed"
                                 ToolTip="歌曲漫游（直接进入沉浸歌词播放）" Style="{StaticResource NavButtonStyle}" Click="NavRoam_Click">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -2031,9 +2069,9 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <Button x:Name="AvatarButton" Grid.Column="0" Width="52" Height="54" Style="{StaticResource IconButtonStyle}"
-                                        Padding="0" ToolTip="点开侧栏切换账号或音源" Click="AvatarButton_Click">
+                                        Padding="0" ToolTip="管理收藏同步账号（不改变洛雪曲库）" Click="AvatarButton_Click">
                                 <Border x:Name="AvatarBorder" Width="30" Height="30" CornerRadius="15" Background="#282834"
-                                        HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip="点开侧栏切换账号或音源">
+                                        HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip="管理收藏同步账号（不改变洛雪曲库）">
                                     <Grid>
                                         <Viewbox x:Name="AvatarPlaceholder" Width="16" Height="16">
                                             <Canvas Width="24" Height="24">
@@ -2056,9 +2094,9 @@
                                            Foreground="{DynamicResource ThemeTextSecondary}" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
-                                <!-- 音源切换：网易云 / QQ 音乐品牌图标（带各音源 VIP 角标），同一时间只用其中一个 -->
+                                <!-- 收藏同步账号切换：网易云 / QQ（账号上下文与洛雪主曲库分离） -->
                                 <Button x:Name="SourceNeteaseBtn" Style="{StaticResource IconButtonStyle}" Padding="3" Margin="0,0,2,0"
-                                        ToolTip="当前音源：网易云音乐（点击切换）" Click="SourceNeteaseBtn_Click">
+                                        ToolTip="网易云收藏账号（不改变洛雪曲库）" Click="SourceNeteaseBtn_Click">
                                     <Grid Width="20" Height="20">
                                         <Viewbox Width="17" Height="17" HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <!-- 官方 App 图标（红底白 mark），已裁成圆形透明 PNG -->
@@ -2074,7 +2112,7 @@
                                     </Grid>
                                 </Button>
                                 <Button x:Name="SourceQQBtn" Style="{StaticResource IconButtonStyle}" Padding="3" Margin="0,0,1,0" Opacity="0.35"
-                                        ToolTip="音源：QQ 音乐（点击切换）" Click="SourceQQBtn_Click">
+                                        ToolTip="QQ 收藏账号（不改变洛雪曲库）" Click="SourceQQBtn_Click">
                                     <Grid Width="20" Height="20">
                                         <Viewbox Width="17" Height="17" HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <!-- 官方 App 图标（金黄圆盘 + 绿色音符），已裁成圆形透明 PNG -->
@@ -3189,7 +3227,93 @@
                                                     Style="{StaticResource IconButtonStyle}" Click="QQSaveCookie_Click"/>
                                         </StackPanel>
                                     </Expander>
-                                </StackPanel>
+                                    <Border Height="1" Background="{DynamicResource ThemeBorderBrush}" Margin="0,12,0,10"/>
+                                    <Grid>
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,52,0">
+                                            <TextBlock Text="同步洛雪歌曲到已登录账号" FontSize="12.5"
+                                                       Foreground="{DynamicResource ThemeTextPrimary}"/>
+                                            <TextBlock Text="按歌名、歌手和曲长匹配到网易云与 QQ；取消时只撤回本应用添加的收藏。"
+                                                       FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0"
+                                                       Foreground="{DynamicResource ThemeTextSecondary}"/>
+                                        </StackPanel>
+                                        <CheckBox x:Name="CrossPlatformLikeSyncCheckBox" HorizontalAlignment="Right"
+                                                  IsChecked="False" Style="{StaticResource MinimalToggleSwitchStyle}"
+                                                  Checked="CrossPlatformLikeSync_Changed"
+                                                  Unchecked="CrossPlatformLikeSync_Changed"/>
+                                    </Grid>
+                                    <TextBlock Text="目标未登录、未找到可信同曲或平台接口失败时不会添加。"
+                                               FontSize="10" TextWrapping="Wrap" Margin="0,5,0,0"
+                                               Foreground="{DynamicResource ThemeTextSecondary}"/>
+
+                                    <Border Height="1" Background="{DynamicResource ThemeBorderBrush}" Margin="0,12,0,10"/>
+                                    <Grid>
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,52,0">
+                                            <TextBlock Text="启用洛雪主曲库与播放" FontSize="12.5"
+                                                       Foreground="{DynamicResource ThemeTextPrimary}"/>
+                                            <TextBlock Text="开启后由所选洛雪兼容源负责搜索与播放；账号登录只用于收藏同步。"
+                                                       FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0"
+                                                       Foreground="{DynamicResource ThemeTextSecondary}"/>
+                                        </StackPanel>
+                                        <CheckBox x:Name="UseLxResolverCheckBox" HorizontalAlignment="Right"
+                                                  IsChecked="False" Style="{StaticResource MinimalToggleSwitchStyle}"
+                                                  Checked="LxResolverOption_Changed"
+                                                  Unchecked="LxResolverOption_Changed"/>
+                                    </Grid>
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="70"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="播放解析器" FontSize="11.5" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource ThemeTextSecondary}"/>
+                                        <ComboBox x:Name="LxPlaybackResolverCombo" Grid.Column="1" Height="29" FontSize="11"
+                                                  SelectedValuePath="Tag" SelectionChanged="LxPlaybackResolver_Changed"
+                                                  Background="{DynamicResource ThemeSettingsBgBrush}" Foreground="{DynamicResource ThemeTextPrimary}"
+                                                  BorderBrush="{DynamicResource ThemeBorderBrush}">
+                                            <ComboBoxItem Content="GDStudio（推荐）" Tag="GDStudio"/>
+                                            <ComboBoxItem Content="Huibq（需服务密钥）" Tag="Huibq"/>
+                                        </ComboBox>
+                                    </Grid>
+                                    <Button Content="测试五个洛雪音源可用性" HorizontalAlignment="Right" Margin="0,6,0,0"
+                                            Padding="10,4" FontSize="10.5"
+                                            Background="{DynamicResource ThemeSurfaceBrush}" Foreground="{DynamicResource ThemeTextPrimary}"
+                                            Style="{StaticResource IconButtonStyle}" Click="LxCatalogTest_Click"/>
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="70"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="服务地址" FontSize="11.5" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource ThemeTextSecondary}"/>
+                                        <TextBox x:Name="LxResolverUrlBox" Grid.Column="1" Height="29" FontSize="11"
+                                                 Padding="8,0" VerticalContentAlignment="Center"
+                                                 Background="{DynamicResource ThemeSettingsBgBrush}" Foreground="{DynamicResource ThemeTextPrimary}"
+                                                 BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1"
+                                                 CaretBrush="{DynamicResource ThemeAccentBrush}"
+                                                 ToolTip="例如：https://example.com"
+                                                 LostFocus="LxResolverSettings_LostFocus"/>
+                                    </Grid>
+                                    <Grid Margin="0,6,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="70"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="请求密钥" FontSize="11.5" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource ThemeTextSecondary}"/>
+                                        <PasswordBox x:Name="LxResolverKeyBox" Grid.Column="1" Height="29" FontSize="11"
+                                                     Padding="8,0" VerticalContentAlignment="Center" PasswordChar="●"
+                                                     Background="{DynamicResource ThemeSettingsBgBrush}" Foreground="{DynamicResource ThemeTextPrimary}"
+                                                     BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1"
+                                                     ToolTip="仅保存在本机，不会随安装包分发"
+                                                     LostFocus="LxResolverSettings_LostFocus"/>
+                                    </Grid>
+                                    <TextBlock Text="设置密钥使用 Windows DPAPI 按当前用户加密保存在本机；不要向他人发送。"
+                                               FontSize="10" TextWrapping="Wrap" Margin="0,6,0,0"
+                                               Foreground="{DynamicResource ThemeTextSecondary}"/>
+                                    <TextBlock Text="本机测试 GDStudio 返回 HTTP 521（暂不可达）；可点击上方按钮重新测试。"
+                                               FontSize="10" TextWrapping="Wrap" Margin="0,4,0,0"
+                                               Foreground="{DynamicResource ThemeTextSecondary}"/>
+</StackPanel>
                             </Border>
 
                             <!-- Section 5: Shortcuts & About -->

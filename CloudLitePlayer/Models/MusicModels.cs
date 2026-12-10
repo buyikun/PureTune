@@ -133,8 +133,32 @@ public class StatsFriendRow
 public class TrackItem : INotifyPropertyChanged
 {
     public long Id { get; set; }
+    /// <summary>Optional NetEase song id from an external catalog, for favorite sync without rematching.</summary>
+    public long NeteaseIdForFavorite { get; set; }
     /// <summary>曲目来源；Id 与 ExternalId 都只在各自来源内唯一。</summary>
     public MusicSource Source { get; set; } = MusicSource.Netease;
+    /// <summary>LX catalog source id (wy/kw/tx/kg/mg). Empty for legacy official-catalog tracks.</summary>
+    public string LXSourceId { get; set; } = string.Empty;
+    /// <summary>Provider-native track id returned by the LX-compatible catalog.</summary>
+    public string LXTrackId { get; set; } = string.Empty;
+    /// <summary>GD Studio API source namespace used to resolve the direct URL.</summary>
+    public string GDSourceId { get; set; } = string.Empty;
+    public string SourceName => !string.IsNullOrWhiteSpace(LXSourceId)
+        ? LXSourceId switch
+        {
+            "wy" => "网易云",
+            "kw" => "酷我",
+            "tx" => "QQ 音乐",
+            "kg" => "酷狗",
+            "mg" => "咪咕",
+            _ => LXSourceId
+        }
+        : Source == MusicSource.QQ ? "QQ 音乐" : "网易云";
+    public string CatalogTrackKey => !string.IsNullOrWhiteSpace(LXSourceId) && !string.IsNullOrWhiteSpace(LXTrackId)
+        ? $"lx:{LXSourceId}:{LXTrackId}"
+        : Source == MusicSource.QQ
+            ? $"tx:{ExternalId}"
+            : $"wy:{Id}";
     /// <summary>源站自己的标识（QQ 音乐是 songmid），网易云曲目留空。</summary>
     public string ExternalId { get; set; } = string.Empty;
     /// <summary>QQ 音乐音频文件标识（file.media_mid，常与 songmid 不同，取直链必须用它）；网易云曲目留空。</summary>
@@ -248,6 +272,7 @@ public class PlaylistItem : INotifyPropertyChanged
 
     /// <summary>所属音源；侧边栏里的歌单按当前音源切换。</summary>
     public MusicSource Source { get; set; } = MusicSource.Netease;
+    public string SourceName => Source == MusicSource.QQ ? "QQ 音乐" : "网易云";
 
     /// <summary>音源内的原始 id（QQ 音乐是 dissid，专门用于取歌单歌曲）。</summary>
     public string ExternalId { get; set; } = string.Empty;

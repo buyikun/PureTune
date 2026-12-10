@@ -459,6 +459,19 @@ public class NeteaseApiClient : IDisposable
         return list;
     }
 
+    public async Task<bool> ValidateLoginAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            using var doc = await PostWeApiAsync("/weapi/nuser/account/get", new { }, ct);
+            return doc.RootElement.TryGetProperty("profile", out var profile) &&
+                   profile.ValueKind == JsonValueKind.Object &&
+                   profile.TryGetProperty("userId", out var userId) &&
+                   userId.ValueKind == JsonValueKind.Number && userId.GetInt64() == CurrentUser.UserId;
+        }
+        catch { return false; }
+    }
+
     public async Task<HashSet<long>> GetLikedSongIdsAsync(long userId, CancellationToken ct = default)
     {
         var ids = new HashSet<long>();

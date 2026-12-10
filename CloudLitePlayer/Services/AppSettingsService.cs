@@ -16,6 +16,15 @@ public class AppSettings
     public AudioQuality Quality { get; set; } = AudioQuality.ExHigh;
     public AudioQuality QQQuality { get; set; } = AudioQuality.ExHigh;
     public bool ShowLyricsTranslation { get; set; } = true;
+    public string DiscoverSourceFilter { get; set; } = "All";
+    public bool CrossPlatformLikeSync { get; set; } = true;
+    public bool FavoriteSyncConfigured { get; set; }
+    public string LxCatalogSource { get; set; } = "wy";
+    public bool LxCatalogModeConfigured { get; set; }
+    public string LxPlaybackResolver { get; set; } = "GDStudio";
+    public bool UseLxResolver { get; set; } = true;
+    public string LxResolverBaseUrl { get; set; } = "https://lxmusicapi.onrender.com";
+    public string LxResolverKey { get; set; } = string.Empty;
 
     // 桌面顶层歌词设置（特调版默认最小化自动开启；标准版默认关闭）
     public bool? DesktopLyricsOnMinimize { get; set; }
@@ -48,7 +57,9 @@ public static class AppSettingsService
             if (File.Exists(SettingsPath))
             {
                 var json = File.ReadAllText(SettingsPath);
-                return JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+                var settings = JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+                settings.LxResolverKey = LocalSecretProtector.UnprotectOrLegacy(settings.LxResolverKey);
+                return settings;
             }
         }
         catch { }
@@ -62,7 +73,9 @@ public static class AppSettingsService
             var dir = Path.GetDirectoryName(SettingsPath);
             if (!string.IsNullOrEmpty(dir))
                 Directory.CreateDirectory(dir);
-            File.WriteAllText(SettingsPath, JsonSerializer.Serialize(settings));
+            var stored = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(settings)) ?? new AppSettings();
+            stored.LxResolverKey = LocalSecretProtector.Protect(settings.LxResolverKey);
+            File.WriteAllText(SettingsPath, JsonSerializer.Serialize(stored));
         }
         catch { }
     }

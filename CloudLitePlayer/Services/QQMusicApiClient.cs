@@ -1627,6 +1627,12 @@ public sealed class QQMusicApiClient : IDisposable
     }
 
     /// <summary>拉"我喜欢" + 自建歌单 + 收藏的他人歌单（只要列表，不含歌曲）。</summary>
+    public async Task<HashSet<string>> GetLikedSongMidsAsync(CancellationToken ct = default)
+        => (await GetPlaylistSongsAsync("liked", 0, ct))
+            .Where(track => !string.IsNullOrWhiteSpace(track.ExternalId))
+            .Select(track => track.ExternalId)
+            .ToHashSet(StringComparer.Ordinal);
+
     public async Task<List<PlaylistItem>> GetUserPlaylistsAsync(CancellationToken ct = default)
     {
         var result = new List<PlaylistItem>();
