@@ -26,7 +26,7 @@ import android.util.Base64
 
 object AccountTrackLogic {
     fun mergeDaily(wy:List<Track>,tx:List<Track>,limit:Int=30):List<Track>{val out=mutableListOf<Track>();var i=0;while(out.size<limit&&(i<wy.size||i<tx.size)){listOfNotNull(wy.getOrNull(i),tx.getOrNull(i)).forEach{t->if(out.size<limit&&out.none{it.title.equals(t.title,true)&&it.artist.equals(t.artist,true)&&kotlin.math.abs(it.durationMs-t.durationMs)<=3000})out+=t};i++};return out}
-    fun qqFavoriteSongId(track:Track):String?=track.takeIf{it.source=="tx"&&it.externalId.isNotBlank()&&it.trackId.toLongOrNull()?.let{n->n>0}==true}?.trackId
+    fun qqFavoriteSongId(track:Track):String?=track.takeIf{it.source=="tx"&&it.trackId.toLongOrNull()?.let{n->n>0}==true}?.trackId
 }
 
 class AccountRepository(context:Context) {

@@ -58,7 +58,7 @@ class CatalogSearch(private val client: OkHttpClient = OkHttpClient.Builder().ca
             "kg" -> root.optJSONObject("data")?.optJSONArray("lists")
             "mg" -> root.optJSONObject("songResultData")?.optJSONArray("result")
             "wy" -> root.optJSONObject("result")?.optJSONArray("songs")
-            else -> root.optJSONObject("req")?.optJSONObject("data")?.optJSONObject("body")?.optJSONObject("song")?.optJSONArray("list")
+            else -> { val body = root.optJSONObject("req")?.optJSONObject("data")?.optJSONObject("body"); val song = body?.optJSONObject("song"); song?.optJSONArray("list") ?: song?.optJSONArray("songlist") ?: body?.optJSONArray("songlist") }
         }
         val output = mutableListOf<Track>()
         val flatRows = mutableListOf<JSONObject>()
@@ -73,16 +73,16 @@ class CatalogSearch(private val client: OkHttpClient = OkHttpClient.Builder().ca
                 "kg" -> row.optString("FileHash").ifBlank { row.optString("Hash") }
                 "mg" -> row.optString("copyrightId").ifBlank { row.optString("contentId").ifBlank { row.optString("id") } }
                 "wy" -> row.optString("id")
-                else -> row.optString("mid").ifBlank { row.optString("id") }
+                else -> row.optString("songmid").ifBlank { row.optString("mid") }.ifBlank { row.optString("id") }
             }
             if (id.isBlank()) continue
             fun clean(s: String) = s.replace(Regex("<[^>]+>"), "").trim()
             val title = clean(when(source) { "kw" -> row.optString("SONGNAME"); "kg" -> row.optString("SongName"); "mg" -> row.optString("name"); "wy" -> row.optString("name"); else -> row.optString("name") })
             val artist = when (source) { "kw" -> row.optString("ARTIST"); "kg" -> row.optString("SingerName"); "mg" -> row.optJSONArray("singers")?.optJSONObject(0)?.optString("name").orEmpty(); "wy" -> row.optJSONArray("artists")?.optJSONObject(0)?.optString("name").orEmpty(); else -> row.optJSONArray("singer")?.optJSONObject(0)?.optString("name").orEmpty() }
             val seconds = when(source) { "kw" -> row.optLong("DURATION"); "kg" -> row.optLong("Duration"); "mg" -> row.optLong("duration").let { if (it > 10000) it / 1000 else it }; "wy" -> row.optLong("dt") / 1000; else -> row.optLong("interval") }
-            val cover = when(source) { "kw" -> row.optString("web_albumpic_short"); "kg" -> row.optString("Image"); "mg" -> row.optJSONArray("imgItems")?.optJSONObject(0)?.optString("img").orEmpty(); "wy" -> row.optJSONObject("album")?.optString("picUrl").orEmpty(); else -> row.optString("album", "") }
-            val mediaMid = if (source == "kg") row.optString("HQFileHash").ifBlank { row.optString("SQFileHash").ifBlank { id } } else if (source == "tx") id else ""
-            output += Track(stableLocalId(source, id), source, id, title, clean(artist), durationMs = seconds * 1000, coverUrl = cover, mediaMid = mediaMid, externalId = if(source == "wy") id else "")
+            val cover = when(source) { "kw" -> row.optString("web_albumpic_short"); "kg" -> row.optString("Image"); "mg" -> row.optJSONArray("imgItems")?.optJSONObject(0)?.optString("img").orEmpty(); "wy" -> row.optJSONObject("album")?.optString("picUrl").orEmpty(); else -> row.optJSONObject("album")?.optString("mid")?.takeIf{it.isNotBlank()}?.let{"https://y.gtimg.cn/music/photo_new/T002R300x300M000${it}.jpg"}.orEmpty() }
+            val mediaMid = if (source == "kg") row.optString("HQFileHash").ifBlank { row.optString("SQFileHash").ifBlank { id } } else if (source == "tx") row.optJSONObject("file")?.optString("media_mid").orEmpty() else ""
+            output += Track(stableLocalId(source, id), source, id, title, clean(artist), durationMs = seconds * 1000, coverUrl = cover, mediaMid = mediaMid, externalId = if(source == "wy") id else if(source == "tx") row.optString("songmid").ifBlank { row.optString("mid") } else "", album = when(source){"wy"->row.optJSONObject("album")?.optString("name").orEmpty();"tx"->row.optJSONObject("album")?.optString("name").orEmpty();"mg"->row.optJSONObject("album")?.optString("name").orEmpty();else->""})
         }
         if (source == "kg" && output.isEmpty()) error("酷狗接口未返回可用歌曲")
         if (output.isEmpty()) error("接口未返回可用歌曲")
