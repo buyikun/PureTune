@@ -92,6 +92,7 @@ public partial class MainWindow : Window
     private DateTime _lastUserInputUtc = DateTime.UtcNow;
     private DateTime _lastIdleTrimUtc = DateTime.MinValue;
     private AppSettings _settings = new();
+    private bool _settingsLoaded;
     private AmbientPalette _lastCoverPalette = new();
     private bool _initializingSettings = true;
 
@@ -384,6 +385,7 @@ public partial class MainWindow : Window
         UpdateFadePresetVisuals();
         UpdateFpsPresetVisuals();
         _initializingSettings = false;
+        _settingsLoaded = true;
     }
 
     private void ShowWorkspace(string title, string subtitle, params (string Label, RoutedEventHandler Handler)[] actions)
@@ -1142,7 +1144,6 @@ public partial class MainWindow : Window
     private async Task SetHomeSourceFilterAsync(HomeSourceFilter filter)
     {
         _homeSourceFilter = filter;
-        _dailyPreviewTracks = [];
         _settings.DiscoverSourceFilter = filter.ToString();
         AppSettingsService.Save(_settings);
         UpdateHomeFilterVisuals();
@@ -1219,7 +1220,7 @@ public partial class MainWindow : Window
                 DailyBannerSubText.Text = string.Join("；", new[] { wy?.Error, qq?.Error }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } errors
                     ? errors + "。点击重试。"
                     : "网易云与 QQ 音乐暂时没有返回推荐歌单或新歌，请检查网络后重试。";
-            else if (_dailyPreviewTracks.Count == 0)
+            else if (_dailyPreviewTracks.Count == 0 && !_api.CurrentUser.IsLoggedIn && !_qq.HasCookie)
                 DailyBannerSubText.Text = "登录网易云或 QQ 音乐账号以加载每日推荐。";
         }
         finally { if (loadingGen != 0) EndLoading(loadingGen); }
@@ -6407,6 +6408,7 @@ public partial class MainWindow : Window
     private DateTime _lastVolumeSaveUtc = DateTime.MinValue;
     private void SaveVolumeThrottled()
     {
+        if (!_settingsLoaded) return;
         _settings.Volume = _player.Volume;
         if (DateTime.UtcNow - _lastVolumeSaveUtc < TimeSpan.FromMilliseconds(600)) return;
         _lastVolumeSaveUtc = DateTime.UtcNow;
@@ -7661,6 +7663,18 @@ public partial class MainWindow : Window
                         DiagnosticLogger.Info("Scrobble", "QQ 播放上报暂未实现：未找到可核实的官方写入接口");
                 }
             }
+        }
+        catch { }
+
+        try
+        {
+            _settings.Volume = _player.Volume;
+            if (_player.CurrentTrack is TrackItem closingTrack && _player.Position.TotalSeconds > 3)
+            {
+                _settings.LastPositionSeconds = _player.Position.TotalSeconds;
+                _settings.LastPositionTrackKey = closingTrack.CatalogTrackKey;
+            }
+            AppSettingsService.Save(_settings);
         }
         catch { }
 
