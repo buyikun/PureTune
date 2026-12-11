@@ -35,8 +35,12 @@ class SourceVault(context: Context) {
         val encrypted = cipher.doFinal(arr.toString().toByteArray())
         file.writeBytes(cipher.iv + encrypted)
     }
-    private fun LxSource.toJson() = JSONObject().put("id",id).put("name",name).put("description",description).put("version",version).put("author",author).put("homepage",homepage).put("sources",JSONArray(sources)).put("qualities",JSONArray(qualities)).put("script",script).put("sourceUrl",sourceUrl).put("enabled",enabled).put("order",order)
-    private fun JSONObject.toSource() = LxSource(getString("id"),getString("name"),optString("description"),optString("version"),optString("author"),optString("homepage"),optJSONArray("sources").strings(),optJSONArray("qualities").strings(),getString("script"),optString("sourceUrl"),optBoolean("enabled",true),optInt("order"))
+    private fun LxSource.toJson() = JSONObject().put("id",id).put("name",name).put("description",description).put("version",version).put("author",author).put("homepage",homepage).put("sources",JSONArray(sources)).put("qualities",JSONArray(qualities)).put("qualitiesBySource",JSONObject().also { map -> qualitiesBySource.forEach { (source, values) -> map.put(source, JSONArray(values)) } }).put("script",script).put("sourceUrl",sourceUrl).put("enabled",enabled).put("order",order)
+    private fun JSONObject.toSource(): LxSource {
+        val perSource = linkedMapOf<String, List<String>>()
+        optJSONObject("qualitiesBySource")?.let { map -> map.keys().forEach { source -> perSource[source] = map.optJSONArray(source).strings() } }
+        return LxSource(getString("id"),getString("name"),optString("description"),optString("version"),optString("author"),optString("homepage"),optJSONArray("sources").strings(),optJSONArray("qualities").strings(),getString("script"),optString("sourceUrl"),optBoolean("enabled",true),optInt("order"),perSource)
+    }
     private fun JSONArray?.strings() = (0 until (this?.length() ?: 0)).mapNotNull { this?.optString(it)?.takeIf(String::isNotBlank) }
     companion object { private const val KEY_ALIAS = "puretune.lx.sources.v1" }
 }

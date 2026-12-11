@@ -11,6 +11,9 @@ data class Track(
     val coverUrl: String = "",
     val mediaMid: String = "",
     val externalId: String = "",
+    val songId: Long? = null,
+    val albumMid: String = "",
+    val mvId: String = "",
 ) {
     val catalogTrackKey: String get() = "lx:$source:$trackId"
 }
@@ -28,4 +31,5 @@ data class LxSource(
     val sourceUrl: String = "",
     val enabled: Boolean = true,
     val order: Int = 0,
+    val qualitiesBySource: Map<String, List<String>> = emptyMap(),
 )

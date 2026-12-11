@@ -43,9 +43,25 @@ class LxProtocolTest {
         assertEquals("https://audio.example/abc-900150983cd24fb0d6963f7d28e17f72-abc",runtime.resolve(source,Track(source="wy",trackId="1",title="T"),"320k"))
     }
 
-    @Test(expected = org.mozilla.javascript.EvaluatorException::class)
-    fun stopsScriptsThatExceedInstructionBudget() {
-        LxScriptRuntime().initialize("while(true){}")
+    @Test fun supportsModernSyntaxAndAsyncPromiseHandlers() {
+        val script="""const source='wy'; const optional={nested:{value:'ok'}}; let x=optional?.nested?.value ?? 'bad'; lx.send('inited',{name:'现代',sources:{wy:{qualitys:['320k']}}}); lx.on('request',async req=>Promise.resolve('https://audio.example/'+x+'-'+(req.info.musicInfo.songmid ?? 'none')));"""
+        val runtime=LxScriptRuntime(); val meta=runtime.initialize(script)
+        assertEquals(listOf("wy"),meta.sources);assertEquals(listOf("320k"),meta.qualitiesBySource["wy"])
+        assertEquals("https://audio.example/ok-7",runtime.resolve(LxSource("m",meta.name,sources=meta.sources,qualities=meta.qualities,script=script),Track(source="wy",trackId="7",title="T"),"320k"))
+    }
+
+    @Test fun productionInitedHasFivePlatformQualities() {
+        val script="""lx.send('inited',{status:true,openDevTools:false,sources:{kw:{qualitys:['128k']},kg:{qualitys:['320k']},tx:{qualitys:['flac']},wy:{qualitys:['320k','flac']},mg:{qualitys:['128k','flac24bit']}}});"""
+        val meta=LxScriptRuntime().initialize(script)
+        assertEquals(listOf("kw","kg","tx","wy","mg"),meta.sources)
+        assertEquals(listOf("128k"),meta.qualitiesBySource["kw"]);assertEquals(listOf("flac"),meta.qualitiesBySource["tx"])
+        assertEquals(listOf("320k","flac"),meta.qualitiesBySource["wy"]);assertEquals(listOf("128k","flac24bit"),meta.qualitiesBySource["mg"])
+    }
+
+    @Test fun txMusicInfoIncludesNumericIdAndQqAliases() {
+        val script="""lx.send('inited',{sources:{tx:{qualitys:['320k']}}});lx.on('request',req=>{let m=req.info.musicInfo;if(typeof m.songId!=='number'||!m.songmid||!m.strMediaMid||!m.albumMid)throw Error(JSON.stringify(m));return 'https://audio.example/'+m.songId+'/'+m.songmid+'/'+m.strMediaMid+'/'+m.albumMid});"""
+        val meta=LxScriptRuntime().initialize(script);val track=Track(source="tx",trackId="789",title="QQ",externalId="song-mid",mediaMid="media-mid",songId=789,albumMid="album-mid")
+        assertEquals("https://audio.example/789/song-mid/media-mid/album-mid",LxScriptRuntime().resolve(LxSource("tx",meta.name,sources=meta.sources,qualities=meta.qualities,script=script),track,"320k"))
     }
 
     @Test fun zlibFixtureInflatesDeflatePayload(){

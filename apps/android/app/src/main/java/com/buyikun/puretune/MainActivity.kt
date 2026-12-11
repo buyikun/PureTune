@@ -424,7 +424,7 @@ private fun greeting():String=when(java.time.LocalTime.now().hour){in 5..10->"�
             require(script.isNotBlank() && script.length<=2_000_000){"脚本为空或超过 2 MB"}
             val digest=hash(script); if(!existing.add(digest)){duplicates++;return@runCatching}
             val metadata=LxScriptRuntime().initialize(script)
-            sources=sources+LxSource(java.util.UUID.randomUUID().toString(),metadata.name,metadata.description,metadata.version,metadata.author,metadata.homepage,metadata.sources,metadata.qualities,script,enabled=true,order=sources.size)
+            sources=sources+LxSource(java.util.UUID.randomUUID().toString(),metadata.name,metadata.description,metadata.version,metadata.author,metadata.homepage,metadata.sources,metadata.qualities,script,enabled=true,order=sources.size,qualitiesBySource=metadata.qualitiesBySource)
             added++
         }.onFailure{failures+="文件 ${index+1}: ${it.message}"} }
         runCatching{vault.save(sources)}.onFailure{failures+="存储失败：${it.message}"}
@@ -447,7 +447,7 @@ private fun greeting():String=when(java.time.LocalTime.now().hour){in 5..10->"�
             runCatching {
                 val request=okhttp3.Request.Builder().url(target).build();val script=okhttp3.OkHttpClient().newCall(request).execute().use{r->require(r.isSuccessful){"HTTP ${r.code}"};r.body?.string()?.takeIf{it.length<=2_000_000}?:error("空响应或超过 2 MB")}
                 val meta=LxScriptRuntime().initialize(script); val digest=hash(script)
-                if(sources.none{hash(it.script)==digest}){sources=sources+LxSource(java.util.UUID.randomUUID().toString(),meta.name,meta.description,meta.version,meta.author,meta.homepage,meta.sources,meta.qualities,script,target,order=sources.size);vault.save(sources);message="已导入 ${meta.name}"}else message="该音源已存在"
+                if(sources.none{hash(it.script)==digest}){sources=sources+LxSource(java.util.UUID.randomUUID().toString(),meta.name,meta.description,meta.version,meta.author,meta.homepage,meta.sources,meta.qualities,script,target,order=sources.size,qualitiesBySource=meta.qualitiesBySource);vault.save(sources);message="已导入 ${meta.name}"}else message="该音源已存在"
                 error=""
             }.onFailure{error="导入失败：${it.message}"}
         }

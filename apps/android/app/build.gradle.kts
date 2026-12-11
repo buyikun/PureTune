@@ -37,8 +37,9 @@ dependencies {
     implementation("com.squareup.moshi:moshi-kotlin:1.15.1")
     implementation("com.squareup.moshi:moshi-adapters:1.15.1")
     implementation("io.github.microutils:kotlin-logging-jvm:3.0.5")
-    implementation("org.mozilla:rhino:1.7.15")
+    implementation("io.github.dokar3:quickjs-kt-android:1.0.0-alpha13")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("io.github.dokar3:quickjs-kt-jvm:1.0.0-alpha13")
     testImplementation("org.json:json:20240303")
 }
 
