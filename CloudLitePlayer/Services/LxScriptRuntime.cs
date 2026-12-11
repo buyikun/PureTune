@@ -106,7 +106,7 @@ public sealed class LxScriptRuntime : IDisposable
                 return result.ToString();
             }));
             _engine.SetValue("__trackInfo", JsonSerializer.Serialize(info));
-            var value = await _engine.EvaluateAsync("(async()=>{ const f=globalThis.lx.__handler; if(!f) throw new Error('脚本未注册 request 处理器'); return await f({source:" + JsonSerializer.Serialize(track.LXSourceId) + ", action:'musicUrl', info:{type:" + JsonSerializer.Serialize(quality) + ", musicInfo:JSON.parse(__trackInfo)}}); })()", cancellationToken: ct).WaitAsync(TimeSpan.FromSeconds(25), ct).ConfigureAwait(false);
+            var value = await _engine.EvaluateAsync("(async()=>{ const f=globalThis.lx.__handler; if(!f) throw new Error('脚本未注册 request 处理器'); try { return await f({source:" + JsonSerializer.Serialize(track.LXSourceId) + ", action:'musicUrl', info:{type:" + JsonSerializer.Serialize(quality) + ", quality:" + JsonSerializer.Serialize(quality) + ", musicInfo:JSON.parse(__trackInfo)}}); } catch(e) { throw new Error(e && e.message ? e.message : String(e)); } })()", cancellationToken: ct).WaitAsync(TimeSpan.FromSeconds(25), ct).ConfigureAwait(false);
             var url = value.ToString();
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
                 throw new InvalidDataException("脚本未返回有效 HTTP(S) 播放地址");
@@ -115,8 +115,32 @@ public sealed class LxScriptRuntime : IDisposable
         finally { _gate.Release(); }
     }
 
-    private static object BuildMusicInfo(TrackItem t, string quality) => new
+    private static object BuildMusicInfo(TrackItem t, string quality)
     {
+        if (t.LXSourceId == "tx")
+        {
+            // 与 lxserver / LX 移动端一致的 tx songInfo 形状：songId 为数字 id，
+            // albumId 为专辑 mid，不带桌面版 id/meta 混杂字段（聚合脚本按此形状取 ID）。
+            return new
+            {
+                singer = t.Artists,
+                name = t.Name,
+                albumName = t.Album,
+                albumId = t.ExternalAlbumId,
+                source = "tx",
+                interval = TimeSpan.FromMilliseconds(t.DurationMs).ToString(@"mm\:ss"),
+                songId = t.ExternalSongId > 0 ? t.ExternalSongId : (t.Id < 0 ? -t.Id : t.Id),
+                albumMid = t.ExternalAlbumId,
+                strMediaMid = t.MediaMid,
+                songmid = t.LXTrackId,
+                img = t.CoverUrl,
+                types = new[] { new { type = quality, size = "" } },
+                _types = new Dictionary<string, object> { [quality] = new { size = "" } },
+                typeUrl = new Dictionary<string, string>()
+            };
+        }
+        return new
+        {
         id = t.LXSourceId == "tx" ? $"tx_{t.ExternalId}" : t.LXTrackId,
         songmid = t.LXTrackId, songid = t.LXSourceId == "tx" && t.Id < 0 ? -t.Id : t.Id,
         mid = t.LXTrackId,
@@ -139,7 +163,8 @@ public sealed class LxScriptRuntime : IDisposable
             _qualitys = new Dictionary<string, object> { [quality] = new { size = "" } },
             albumName = t.Album, albumId = t.AlbumId, albumMid = t.ExternalAlbumId, picUrl = t.CoverUrl,
             hash = t.LXSourceId == "kg" ? t.LXTrackId : "", strMediaMid = t.MediaMid }
-    };
+        };
+    }
 
     private const string HostBootstrap = """
         (()=>{
