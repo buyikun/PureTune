@@ -4,6 +4,24 @@ namespace CloudLitePlayer.Services;
 
 public sealed class LxPlaybackService
 {
+    public const string KeepQuality = "KeepQuality";
+    public const string QualityFirst = "QualityFirst";
+    public const string OriginalPlatformFirst = "OriginalPlatformFirst";
+    public const string CurrentSourceFirst = "CurrentSourceFirst";
+    public static IEnumerable<(string Platform, string Source, string Quality)> BuildAttempts(
+        string originalPlatform, IEnumerable<string> platforms, IEnumerable<string> sources,
+        string quality, string strategy, bool autoSource, bool autoPlatform)
+    {
+        var validPlatforms = new[] { "wy", "tx", "kw", "kg", "mg" };
+        var ps = new[] { originalPlatform }.Concat(platforms).Where(x => validPlatforms.Contains(x, StringComparer.Ordinal)).Distinct().ToList();
+        if (!autoPlatform) ps = [originalPlatform];
+        var ss = sources.ToList(); if (!autoSource) ss = ss.Take(1).ToList();
+        var qs = strategy == KeepQuality ? new[] { QualityFallback(quality)[0] } : QualityFallback(quality);
+        IEnumerable<(string,string,string)> platformFirst = from p in ps from s in ss from q in qs select (p,s,q);
+        IEnumerable<(string,string,string)> qualityFirst = from q in qs from p in ps from s in ss select (p,s,q);
+        IEnumerable<(string,string,string)> sourceFirst = from s in ss from p in ps from q in qs select (p,s,q);
+        return strategy switch { QualityFirst => qualityFirst, CurrentSourceFirst => sourceFirst, _ => platformFirst };
+    }
     private readonly Func<IReadOnlyList<LxScriptDefinition>> _getScripts;
     private readonly Func<LxScriptDefinition, TrackItem, string, CancellationToken, Task<string>> _resolve;
 

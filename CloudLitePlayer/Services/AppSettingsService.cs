@@ -29,6 +29,10 @@ public class AppSettings
     public string NeteasePlaybackMode { get; set; } = "Script";
     public string QQPlaybackMode { get; set; } = "Script";
     public bool ReportPlaybackToSource { get; set; } = true;
+    public string PlaybackSwitchStrategy { get; set; } = "OriginalPlatformFirst";
+    public bool AutoSwitchSource { get; set; } = true;
+    public bool AutoSwitchPlatform { get; set; } = true;
+    public List<string> PlaybackPlatformOrder { get; set; } = ["tx", "wy", "kw", "kg", "mg"];
     public double[] EqualizerBands { get; set; } = [0, 0, 0, 0, 0];
     public string PrivateLibraryEndpoint { get; set; } = "";
     public string PrivateLibraryUsername { get; set; } = "";

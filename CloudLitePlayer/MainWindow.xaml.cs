@@ -357,6 +357,10 @@ public partial class MainWindow : Window
         NeteasePlaybackCombo.SelectedValue = _settings.NeteasePlaybackMode;
         QQPlaybackCombo.SelectedValue = _settings.QQPlaybackMode;
         ReportPlaybackCheckBox.IsChecked = _settings.ReportPlaybackToSource;
+        PlaybackStrategyCombo.SelectedValue = _settings.PlaybackSwitchStrategy;
+        AutoSwitchSourceCheckBox.IsChecked = _settings.AutoSwitchSource;
+        AutoSwitchPlatformCheckBox.IsChecked = _settings.AutoSwitchPlatform;
+        RefreshPlaybackPlatformOrder();
         LxScriptsList.ItemsSource = _lxScripts.Scripts.Select(x => x.Metadata).ToList();
         UpdateHomeFilterVisuals();
         _player.Quality = _settings.Quality;
@@ -1190,6 +1194,13 @@ public partial class MainWindow : Window
     }
     private void NeteasePlayback_Changed(object sender, SelectionChangedEventArgs e)
     { if (!_initializingSettings && NeteasePlaybackCombo?.SelectedValue is string value) { _settings.NeteasePlaybackMode = value; AppSettingsService.Save(_settings); } }
+    private static readonly (string Id, string Label)[] PlaybackPlatforms = [("tx","QQ 音乐"),("wy","网易云"),("kw","酷我"),("kg","酷狗"),("mg","咪咕")];
+    private void RefreshPlaybackPlatformOrder() { if (PlaybackPlatformOrderList == null) return; var order = _settings.PlaybackPlatformOrder.Where(x => PlaybackPlatforms.Any(p => p.Id == x)).Distinct().ToList(); order.AddRange(PlaybackPlatforms.Select(x => x.Id).Except(order)); _settings.PlaybackPlatformOrder = order; PlaybackPlatformOrderList.ItemsSource = order.Select(id => PlaybackPlatforms.First(x => x.Id == id)).ToList(); }
+    private void PlaybackStrategy_Changed(object sender, SelectionChangedEventArgs e) { if (!_initializingSettings && PlaybackStrategyCombo?.SelectedValue is string value) { _settings.PlaybackSwitchStrategy = value; AppSettingsService.Save(_settings); } }
+    private void PlaybackSwitch_Changed(object sender, RoutedEventArgs e) { if (!_initializingSettings && AutoSwitchSourceCheckBox != null) { _settings.AutoSwitchSource = AutoSwitchSourceCheckBox.IsChecked == true; _settings.AutoSwitchPlatform = AutoSwitchPlatformCheckBox.IsChecked == true; AppSettingsService.Save(_settings); } }
+    private void MovePlaybackPlatform(object sender, int delta) { if (sender is not Button { Tag: string id }) return; var order = _settings.PlaybackPlatformOrder; int i = order.IndexOf(id), j = i + delta; if (i < 0 || j < 0 || j >= order.Count) return; (order[i], order[j]) = (order[j], order[i]); RefreshPlaybackPlatformOrder(); AppSettingsService.Save(_settings); }
+    private void PlaybackPlatformUp_Click(object sender, RoutedEventArgs e) => MovePlaybackPlatform(sender, -1);
+    private void PlaybackPlatformDown_Click(object sender, RoutedEventArgs e) => MovePlaybackPlatform(sender, 1);
     private void QQPlayback_Changed(object sender, SelectionChangedEventArgs e)
     { if (!_initializingSettings && QQPlaybackCombo?.SelectedValue is string value) { _settings.QQPlaybackMode = value; AppSettingsService.Save(_settings); } }
     private void ReportPlayback_Changed(object sender, RoutedEventArgs e)
@@ -4619,7 +4630,23 @@ public partial class MainWindow : Window
                     DiagnosticLogger.Info("Playback", "QQ 官方出链失败，按设置转音源脚本");
                 }
             }
-            return await ResolveLxScriptAsync(track, quality, ct);
+            var local = await ResolveLxScriptAsync(track, quality, ct);
+            if (!string.IsNullOrWhiteSpace(local.Url) || !_settings.AutoSwitchPlatform) return local;
+            var platforms = new[] { track.LXSourceId }.Concat(_settings.PlaybackPlatformOrder).Distinct().ToArray();
+            foreach (var platform in platforms.Skip(1))
+            {
+                ct.ThrowIfCancellationRequested();
+                var (found, _) = await _catalogSearch.SearchAsync(platform, $"{track.Name} {track.Artists}", 10, ct);
+                var match = found.FirstOrDefault(candidate => SameTrack(track, candidate));
+                if (match == null) continue;
+                var switched = await ResolveLxScriptAsync(match, quality, ct);
+                if (string.IsNullOrWhiteSpace(switched.Url)) continue;
+                _actualResolvedTrack = match;
+                _actualLxPlatform = platform;
+                ShowToast($"已切换到 {CatalogSearchService.DisplayName(platform)} 平台");
+                return switched;
+            }
+            return local;
         }
 
         // Legacy tracks restored from old startup queue only. New searches and playback use LX catalog.
@@ -4631,6 +4658,15 @@ public partial class MainWindow : Window
 
         var (url, level, _) = await _api.GetSongUrlAsync(track.Id, quality, ct);
         return (url, AudioQualityExtensions.FromApiLevel(level), null);
+    }
+
+    private TrackItem? _actualResolvedTrack;
+    private string? _actualLxPlatform;
+    private static bool SameTrack(TrackItem a, TrackItem b)
+    {
+        static string N(string s) => string.Concat(s.Where(char.IsLetterOrDigit)).ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(a.Name) || string.IsNullOrWhiteSpace(a.Artists) || N(a.Name) != N(b.Name) || N(a.Artists) != N(b.Artists)) return false;
+        return a.DurationMs <= 0 || b.DurationMs <= 0 || Math.Abs(a.DurationMs - b.DurationMs) <= 5000;
     }
 
     private async Task<(string? Url, AudioQuality? ActualQuality, string? Error)> ResolveLxScriptAsync(TrackItem track, AudioQuality quality, CancellationToken ct)
@@ -4751,6 +4787,13 @@ public partial class MainWindow : Window
             {
                 ShowToast(sourceError ?? $"《{track.Name}》暂无可用播放地址（可能需要 VIP 或版权受限）");
                 return;
+            }
+
+            if (_actualResolvedTrack != null)
+            {
+                track = _actualResolvedTrack;
+                _actualResolvedTrack = null;
+                OnTrackChanged(track);
             }
 
             _actualQualityTrackId = track.Id;
