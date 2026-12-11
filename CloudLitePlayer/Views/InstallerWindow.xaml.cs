@@ -129,7 +129,7 @@ public partial class InstallerWindow : Window
                     if (proc.Id == selfPid) continue;
                     try
                     {
-                        proc.Kill(entireProcessTree: true);
+                        proc.Kill(entireProcessTree: false);
                         proc.WaitForExit(3000);
                     }
                     catch { }

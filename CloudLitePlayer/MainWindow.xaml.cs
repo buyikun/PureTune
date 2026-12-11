@@ -7374,8 +7374,11 @@ public partial class MainWindow : Window
             ShowToast($"发现 v{info.LatestVersion}，正在自动下载并覆盖更新…");
             var progress = new Progress<double>(pct => UpdateStatusText.Text = $"正在下载 v{info.LatestVersion}… {pct:0}%");
             var installer = await _releaseUpdates.DownloadInstallerAsync(info, progress);
-            UpdateStatusText.Text = "下载完成，正在启动覆盖更新…";
+            UpdateStatusText.Text = "下载完成，正在自动覆盖更新，应用将重启…";
             Process.Start(new ProcessStartInfo(installer) { UseShellExecute = true });
+            // 旧版主动退场，避免覆盖时文件被占用、升级后新旧窗口并存
+            await Task.Delay(800);
+            Application.Current.Shutdown();
         }
         catch (Exception ex)
         {
