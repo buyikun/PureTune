@@ -155,7 +155,7 @@ public partial class InstallerWindow : Window
                     if (relative.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase)) continue;
                     var destination = Path.Combine(_installDir, "app", relative);
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                    File.Copy(sourceFile, destination, overwrite: true);
+                    CopyWithRetry(sourceFile, destination);
                 }
             });
 
@@ -201,6 +201,34 @@ public partial class InstallerWindow : Window
             ActionBtn.IsEnabled = true;
             BrowseBtn.IsEnabled = true;
             ActionBtnText.Text = "重试";
+        }
+    }
+
+    private static void CopyWithRetry(string sourceFile, string destination)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.Copy(sourceFile, destination, overwrite: true);
+                return;
+            }
+            catch (IOException) when (attempt < 20)
+            {
+                // 旧进程刚被杀/杀软扫描时文件可能短暂锁定：先把锁定的旧文件改名挪走再拷
+                try
+                {
+                    if (File.Exists(destination))
+                    {
+                        var stale = destination + ".old-" + Guid.NewGuid().ToString("N")[..8];
+                        File.Move(destination, stale);
+                        try { File.Delete(stale); } catch { }
+                        continue;
+                    }
+                }
+                catch { }
+                Thread.Sleep(500);
+            }
         }
     }
 
