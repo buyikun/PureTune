@@ -36,17 +36,19 @@ public sealed class LxPlaybackService
             if (index >= 0) candidates = candidates.Skip(index + 1).Concat(candidates.Take(index + 1)).ToArray();
         }
         var attempts = new List<LxPlaybackAttempt>();
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(25);
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
         foreach (var source in candidates)
         {
             foreach (var requested in QualityFallback(quality))
             {
-                if (!source.Metadata.Qualitys.Contains(requested, StringComparer.Ordinal)) continue;
+                var declared = source.Metadata.QualitysBySource.TryGetValue(track.LXSourceId, out var bySource)
+                    ? bySource : source.Metadata.Qualitys;
+                if (!declared.Contains(requested, StringComparer.Ordinal)) continue;
                 ct.ThrowIfCancellationRequested();
                 var remaining = deadline - DateTime.UtcNow;
                 if (remaining <= TimeSpan.Zero) break;
                 using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                budget.CancelAfter(remaining < TimeSpan.FromSeconds(5) ? remaining : TimeSpan.FromSeconds(5));
+                budget.CancelAfter(remaining < TimeSpan.FromSeconds(20) ? remaining : TimeSpan.FromSeconds(20));
                 try
                 {
                     var url = await _resolve(source, track, requested, budget.Token).WaitAsync(budget.Token).ConfigureAwait(false);
@@ -56,7 +58,7 @@ public sealed class LxPlaybackService
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 { attempts.Add(new LxPlaybackAttempt(source.Metadata.Name, null, "解析超时")); }
                 catch (Exception ex)
-                { attempts.Add(new LxPlaybackAttempt(source.Metadata.Name, null, ex.GetType().Name)); }
+                { attempts.Add(new LxPlaybackAttempt(source.Metadata.Name, null, $"{requested}：{ex.Message}")); }
             }
             if (DateTime.UtcNow >= deadline) break;
         }

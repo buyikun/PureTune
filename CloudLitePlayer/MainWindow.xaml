@@ -3321,6 +3321,7 @@
                                                             </StackPanel>
                                                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                                                 <CheckBox IsChecked="{Binding Enabled}" Tag="{Binding Id}" Style="{StaticResource MinimalToggleSwitchStyle}" Checked="LxScriptEnabled_Changed" Unchecked="LxScriptEnabled_Changed" Margin="4" ToolTip="启用音源"/>
+                                                                <Button Content="检测" Tag="{Binding Id}" Click="LxScriptDetect_Click" Padding="7,4" Style="{StaticResource IconButtonStyle}" ToolTip="逐平台逐音质实测解析"/>
                                                                 <Button Content="更新" Tag="{Binding Id}" Click="LxScriptUpdate_Click" Padding="7,4" Style="{StaticResource IconButtonStyle}"/>
                                                                 <Button Content="↑" Tag="{Binding Id}" Click="LxScriptUp_Click" Padding="7,4" Style="{StaticResource IconButtonStyle}" ToolTip="优先级上移"/>
                                                                 <Button Content="↓" Tag="{Binding Id}" Click="LxScriptDown_Click" Padding="7,4" Style="{StaticResource IconButtonStyle}" ToolTip="优先级下移"/>
@@ -3331,6 +3332,7 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
+                                        <TextBlock x:Name="LxDetectResultsText" Visibility="Collapsed" FontFamily="Consolas" FontSize="10.5" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource ThemeTextSecondary}"/>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>

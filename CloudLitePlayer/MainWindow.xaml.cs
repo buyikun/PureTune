@@ -1127,6 +1127,56 @@ public partial class MainWindow : Window
         try { await _lxScripts.UpdateAsync(id); RefreshLxScripts(); ShowToast("音源已更新"); }
         catch (Exception ex) { ShowToast($"更新音源失败：{ex.Message}"); }
     }
+    private async void LxScriptDetect_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string id } btn) return;
+        var script = _lxScripts.Scripts.FirstOrDefault(x => x.Metadata.Id == id);
+        if (script == null) return;
+        btn.IsEnabled = false;
+        LxDetectResultsText.Visibility = Visibility.Visible;
+        var lines = new List<string> { $"检测「{script.Metadata.Name}」：逐平台取样本歌逐音质实测解析" };
+        LxDetectResultsText.Text = string.Join("\n", lines);
+        var qualityOrder = new[] { "128k", "320k", "flac", "flac24bit" };
+        var qualityLabel = new Dictionary<string, string> { ["128k"] = "128k", ["320k"] = "320k", ["flac"] = "无损", ["flac24bit"] = "Hi-Res" };
+        try
+        {
+            foreach (var source in script.Metadata.Sources)
+            {
+                var declared = script.Metadata.QualitysBySource.TryGetValue(source, out var bySource)
+                    ? bySource : script.Metadata.Qualitys;
+                var cells = new List<string>();
+                TrackItem? sample = null;
+                try
+                {
+                    var (tracks, _) = await _catalogSearch.SearchAsync(source, "晴天", 3);
+                    sample = tracks.FirstOrDefault();
+                }
+                catch { }
+                foreach (var quality in qualityOrder)
+                {
+                    if (!declared.Contains(quality, StringComparer.Ordinal)) { cells.Add($"{qualityLabel[quality]} —"); continue; }
+                    if (sample == null) { cells.Add($"{qualityLabel[quality]} 无样本"); continue; }
+                    try
+                    {
+                        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+                        var url = await _lxScripts.GetRuntime(id).ResolveAsync(sample, quality, cts.Token);
+                        cells.Add($"{qualityLabel[quality]} {(string.IsNullOrWhiteSpace(url) ? "失败" : "通过")}");
+                    }
+                    catch { cells.Add($"{qualityLabel[quality]} 失败"); }
+                    LxDetectResultsText.Text = string.Join("\n", lines.Concat([$"正在检测 {CatalogSearchService.DisplayName(source)}… " + string.Join(" · ", cells)]));
+                }
+                lines.Add($"{CatalogSearchService.DisplayName(source)}：{string.Join(" · ", cells)}");
+                LxDetectResultsText.Text = string.Join("\n", lines);
+            }
+            lines.Add("检测完成（样本歌解析结果，不代表每首歌都可用）");
+            LxDetectResultsText.Text = string.Join("\n", lines);
+        }
+        catch (Exception ex)
+        {
+            LxDetectResultsText.Text = string.Join("\n", lines) + $"\n检测中断：{ex.Message}";
+        }
+        finally { btn.IsEnabled = true; }
+    }
     private void MoveLxScript(object sender, int delta)
     { if (sender is Button { Tag: string id }) { _lxScripts.Move(id, delta); RefreshLxScripts(); } }
     private void LxScriptRemove_Click(object sender, RoutedEventArgs e)
