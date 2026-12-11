@@ -8,12 +8,14 @@ public static class KugouSearchAdapter
 {
     public static IReadOnlyList<TrackItem> Map(JsonElement root, int limit = 30)
     {
+        if (limit <= 0) return [];
         var rows = new List<JsonElement>();
         if (root.TryGetProperty("data", out var data))
         {
             JsonElement info = data.TryGetProperty("lists", out var lists) && lists.ValueKind == JsonValueKind.Array ? lists : data.TryGetProperty("info", out var legacy) ? legacy : default;
-            if (info.ValueKind == JsonValueKind.Array) foreach (var item in info.EnumerateArray())
-                if (item.TryGetProperty("Grp", out var grp) && grp.ValueKind == JsonValueKind.Array) rows.AddRange(grp.EnumerateArray()); else rows.Add(item);
+            if (info.ValueKind == JsonValueKind.Array)
+                foreach (var item in info.EnumerateArray())
+                    if (item.TryGetProperty("Grp", out var grp) && grp.ValueKind == JsonValueKind.Array) rows.AddRange(grp.EnumerateArray()); else rows.Add(item);
         }
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var result = new List<TrackItem>();
         foreach (var row in rows)

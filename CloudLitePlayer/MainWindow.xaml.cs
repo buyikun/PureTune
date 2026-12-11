@@ -775,7 +775,7 @@ public partial class MainWindow : Window
         var results = _lxScripts.ImportFiles(dialog.FileNames);
         RefreshLxScripts();
         var counts = BatchImportSummary.Count(results.Select(x => (x.Imported, x.Duplicate, x.Error)));
-        LxScriptBatchResultsText.Text = $"批量导入：成功 {counts.Imported}，重复跳过 {counts.Duplicates}，错误 {counts.Errors}\n" + string.Join("\n", results.Select(x => $"{System.IO.Path.GetFileName(x.Path)}：{(x.Imported ? "已导入" : x.Duplicate ? "重复跳过" : "失败 — " + x.Error)}"));
+        LxScriptBatchResultsText.Text = $"批量导入：成功 {counts.Imported}，重复跳过 {counts.Duplicates}，错误 {counts.Errors}\n" + string.Join("\n", results.Select(x => $"{System.IO.Path.GetFileName(x.Path)}：{(x.Imported ? "已导入" : x.Duplicate ? "重复跳过" : "失败 — " + (x.Error ?? "未知原因"))}"));
         LxScriptBatchResultsText.Visibility = Visibility.Visible;
     }
 

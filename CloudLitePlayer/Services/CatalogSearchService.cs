@@ -49,6 +49,8 @@ public sealed class CatalogSearchService(NeteaseApiClient netease, QQMusicApiCli
         var output = new List<TrackItem>();
         if (source == "kg")
         {
+            if (root.TryGetProperty("error_code", out var errorCode) && errorCode.ValueKind == JsonValueKind.Number && errorCode.GetInt32() != 0)
+                throw new InvalidOperationException($"酷狗接口错误（{errorCode.GetInt32()}）");
             var mapped = KugouSearchAdapter.Map(root, limit).ToList();
             if (mapped.Count == 0) throw new InvalidOperationException("酷狗接口未返回可用歌曲");
             foreach (var track in mapped) track.Id = StableLocalId(source, track.LXTrackId);
