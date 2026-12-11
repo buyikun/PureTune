@@ -158,6 +158,7 @@ public partial class MainWindow : Window
     private long _currentSourcePlaylistId;
     private string _queueSourceName = string.Empty;
     private (string TrackKey, TimeSpan Position)? _pendingResume;
+    private SmtcService? _smtc;
     private long _scrobbledTrackId;
 
     private bool _isDraggingSlider;
@@ -274,6 +275,15 @@ public partial class MainWindow : Window
         };
 
         _player.TrackChanged += OnTrackChanged;
+        try
+        {
+            _smtc = new SmtcService();
+            _smtc.PlayRequested += () => Dispatcher.Invoke(() => { if (!_player.IsPlaying) PlayPauseBtn_Click(this, new RoutedEventArgs()); });
+            _smtc.PauseRequested += () => Dispatcher.Invoke(() => { if (_player.IsPlaying) PlayPauseBtn_Click(this, new RoutedEventArgs()); });
+            _smtc.NextRequested += () => Dispatcher.Invoke(() => NextBtn_Click(this, new RoutedEventArgs()));
+            _smtc.PreviousRequested += () => Dispatcher.Invoke(() => PrevBtn_Click(this, new RoutedEventArgs()));
+        }
+        catch { _smtc = null; }
         _player.TrackFinished += OnTrackFinished;
         _player.PlayStateChanged += OnPlayStateChanged;
         _player.PositionUpdated += OnPositionUpdated;
@@ -5482,6 +5492,7 @@ public partial class MainWindow : Window
             return;
         _lastUiTrackId = track.Id;
         SyncPlayingFlags(_allTracksInView);
+        _smtc?.UpdateTrack(track.Name, track.Artists, track.Album, track.CoverUrl);
         MiniTitleText.Text = track.Name;
         MiniArtistPlaceholder.Visibility = Visibility.Collapsed;
         MiniArtistsControl.ItemsSource = track.ArtistList;
@@ -5513,6 +5524,7 @@ public partial class MainWindow : Window
 
     private void OnPlayStateChanged(bool isPlaying)
     {
+        _smtc?.UpdatePlaybackState(isPlaying);
         _desktopLyricsWindow?.SetPlayState(isPlaying);
         var iconKey = isPlaying ? "IconPauseGeometry" : "IconPlayGeometry";
         if (Application.Current.Resources[iconKey] is Geometry geom)
@@ -5566,6 +5578,7 @@ public partial class MainWindow : Window
             _settings.LastPositionSeconds = pos.TotalSeconds;
             _settings.LastPositionTrackKey = playingTrack.CatalogTrackKey;
             AppSettingsService.Save(_settings);
+            _smtc?.UpdateTimeline(pos, dur);
         }
 
         if (WindowState == WindowState.Minimized)
