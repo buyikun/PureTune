@@ -21,30 +21,26 @@ jobs:
         if: github.event_name != 'pull_request'
         shell: pwsh
         run: dotnet publish CloudLitePlayer/CloudLitePlayer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:EnableWindowsTargeting=true -o package/app
-      - name: Install 7zip
+      - name: Install NSIS
         if: github.event_name != 'pull_request'
         shell: pwsh
-        run: choco install 7zip -y
+        run: choco install nsis -y
       - name: Make setup
         if: github.event_name != 'pull_request'
         shell: pwsh
         run: |
-          $ErrorActionPreference='Continue'
-          Invoke-WebRequest https://www.7-zip.org/a/7z2501-extra.7z -OutFile package/extra.7z
-          & 'C:\Program Files\7-Zip\7z.exe' x package/extra.7z -opackage/extra -y
-          Get-ChildItem package/extra -Recurse | Select-Object FullName
-          $sfx = (Get-ChildItem package/extra -Recurse -Filter *.sfx | Select-Object -First 1).FullName
-          Write-Host "SFX=$sfx"
-          if (!$sfx) { Write-Host '::error::sfx not found'; exit 1 }
           @'
-          ;!@Install@!UTF-8!
-          RunProgram="app\PureTune.exe --install"
-          ;!@InstallEnd@!
-          '@ | Set-Content package/sfx.txt -Encoding utf8
-          Push-Location package
-          & 'C:\Program Files\7-Zip\7z.exe' a -t7z payload.7z app
-          Pop-Location
-          cmd /c "copy /b `"$sfx`"+package/sfx.txt+package/payload.7z package/PureTune-Setup.exe"
+          Name "PureTune"
+          OutFile "package\PureTune-Setup.exe"
+          SilentInstall silent
+          RequestExecutionLevel user
+          Section
+            SetOutPath "$TEMP\PureTuneSetup"
+            File /r "package\app"
+            ExecWait '"$TEMP\PureTuneSetup\app\PureTune.exe" --install'
+          SectionEnd
+          '@ | Set-Content setup.nsi -Encoding ascii
+          & 'C:\Program Files (x86)\NSIS\makensis.exe' setup.nsi
       - name: Upload installer
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
