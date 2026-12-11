@@ -4096,7 +4096,7 @@ public partial class MainWindow : Window
             {
                 if (track.LXSourceId == "wy")
                 {
-                    var entitlement = AccountEntitlementState.FromObserved("wy", _api.CurrentUser.IsLoggedIn, _api.CurrentUser.IsLoggedIn, _api.CurrentUser.VipType > 0, "黑胶 VIP");
+                    var entitlement = AccountEntitlementState.FromObserved("wy", _api.CurrentUser.IsLoggedIn, _api.CurrentUser.IsLoggedIn, false);
                     if (!entitlement.HasVerifiedMembership)
                     {
                         if (mode == "Official") return (null, null, entitlement.IsLoggedIn ? "网易云会员权益未验证，官方解析已阻止" : "请先登录网易云账号");
@@ -4109,7 +4109,7 @@ public partial class MainWindow : Window
                 }
                 else
                 {
-                    var entitlement = AccountEntitlementState.FromObserved("tx", _qq.HasCookie, _qq.HasCookie, false, _qq.VipLabel);
+                    var entitlement = AccountEntitlementState.FromObserved("tx", _qq.HasCookie, _qq.HasCookie, _qq.IsVip, _qq.VipLabel);
                     if (!entitlement.HasVerifiedMembership) return mode == "Official" ? (null, null, entitlement.IsLoggedIn ? "QQ 音乐会员权益未验证，官方解析已阻止" : "请先登录 QQ 音乐账号") : await ResolveLxScriptAsync(track, quality, ct);
                     var (officialUrl, actual, error) = await _qq.GetSongUrlAsync(track.LXTrackId, quality, track.MediaMid, ct);
                     if (!string.IsNullOrEmpty(officialUrl)) return (officialUrl, actual, null);
@@ -6820,7 +6820,7 @@ public partial class MainWindow : Window
             SettingsQQAuthBtn.Content = "扫码登录";
         }
         SettingsQQEntitlementText.Text = _qq.HasCookie
-            ? $"登录：已登录 · 播放：可请求 · 会员权益：{(_qq.IsVip ? _qq.VipLabel + "（权益待验证）" : "未知/未验证")}"
+            ? $"登录：已登录 · 播放：可请求 · 会员权益：{(_qq.IsVip ? _qq.VipLabel + "（会员标记已观察，未验证权益/期限）" : "未知/未验证")}"
             : "登录：未登录 · 播放：未就绪 · 会员权益：未知";
     }
 

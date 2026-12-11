@@ -84,8 +84,6 @@ public sealed class LxScriptStore : IDisposable
         return results;
     }
 
-    public IReadOnlyList<BatchImportItem> ImportFilesForUi(IEnumerable<string> paths) => ImportFiles(paths);
-
     private LxScriptDefinition Add(string script, string sourceUrl, string? fallbackName = null, bool save = true)
     {
         var runtime = new LxScriptRuntime(script, fallbackName);
