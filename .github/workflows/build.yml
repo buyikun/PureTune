@@ -33,9 +33,9 @@ jobs:
           Invoke-WebRequest https://www.7-zip.org/a/7z2501-extra.7z -OutFile package/extra.7z
           & 'C:\Program Files\7-Zip\7z.exe' x package/extra.7z -opackage/extra -y
           Get-ChildItem package/extra -Recurse | Select-Object FullName
-          $sfx = (Get-ChildItem package/extra -Recurse -Filter 7zS.sfx | Select-Object -First 1).FullName
+          $sfx = (Get-ChildItem package/extra -Recurse -Filter *.sfx | Select-Object -First 1).FullName
           Write-Host "SFX=$sfx"
-          if (!$sfx) { Write-Host '::error::7zS.sfx not found'; exit 1 }
+          if (!$sfx) { Write-Host '::error::sfx not found'; exit 1 }
           @'
           ;!@Install@!UTF-8!
           RunProgram="app\PureTune.exe --install"
