@@ -1822,13 +1822,6 @@
                                 <TextBlock x:Name="NavStatsText" Grid.Column="2" Text="最近播放" FontSize="13" Foreground="{DynamicResource ThemeTextPrimary}" VerticalAlignment="Center" Margin="6,0,0,0"/>
                             </Grid>
                         </Button>
-                    <Button Height="34" Margin="2,1,10,1" Padding="14,0,8,0" HorizontalContentAlignment="Left" Content="♫  歌词" Style="{StaticResource NavButtonStyle}" Click="NavLyrics_Click"/>
-                    <Button Height="34" Margin="2,8,10,1" Padding="14,0,8,0" HorizontalContentAlignment="Left" Content="♫  本地曲库" Style="{StaticResource NavButtonStyle}" Click="NavLocalLibrary_Click"/>
-                    <Button Height="34" Margin="2,1,10,1" Padding="14,0,8,0" HorizontalContentAlignment="Left" Content="⇩  下载管理" Style="{StaticResource NavButtonStyle}" Click="NavDownloads_Click"/>
-                    <Button Height="34" Margin="2,1,10,1" Padding="14,0,8,0" HorizontalContentAlignment="Left" Content="▤  导入歌单" Style="{StaticResource NavButtonStyle}" Click="NavImportPlaylist_Click"/>
-                    <Button Height="34" Margin="2,1,10,1" Padding="14,0,8,0" HorizontalContentAlignment="Left" Content="↓  下载当前歌曲" Style="{StaticResource NavButtonStyle}" Click="DownloadCurrentTrack_Click"/>
-                    <Button Height="34" Margin="2,1,10,1" Padding="14,0,8,0" HorizontalContentAlignment="Left" Content="◉  音效" Style="{StaticResource NavButtonStyle}" Click="NavEffects_Click"/>
-                    <Button Height="34" Margin="2,1,10,1" Padding="14,0,8,0" HorizontalContentAlignment="Left" Content="☁  私人曲库" Style="{StaticResource NavButtonStyle}" Click="NavPrivateLibrary_Click"/>
                     </StackPanel>
 
                     <!-- Row 4 & 5: 3-Section Collapsible Apple Music Library (我创建的歌单 / 我收藏的歌单 / 我收藏的专辑) -->
