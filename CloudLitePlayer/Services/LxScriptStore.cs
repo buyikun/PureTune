@@ -2,6 +2,7 @@ using System.IO;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using System.Security.Cryptography;
 
 namespace CloudLitePlayer.Services;
 
@@ -50,13 +51,39 @@ public sealed class LxScriptStore : IDisposable
 
     public LxScriptDefinition ImportFile(string path)
     {
-        if (!string.Equals(Path.GetExtension(path), ".js", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("请选择 .js 文件");
+        if (!new[] { ".js", ".txt" }.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)) throw new InvalidOperationException("请选择 .js 或 .txt 文件");
         var info = new FileInfo(path);
         if (info.Length > 2_000_000) throw new InvalidOperationException("音源脚本超过 2 MB");
         return Add(File.ReadAllText(path), string.Empty, Path.GetFileNameWithoutExtension(path));
     }
 
-    private LxScriptDefinition Add(string script, string sourceUrl, string? fallbackName = null)
+    public sealed record BatchImportItem(string Path, bool Imported, bool Duplicate, string? Error, LxScriptDefinition? Definition);
+    public IReadOnlyList<BatchImportItem> ImportFiles(IEnumerable<string> paths)
+    {
+        var results = new List<BatchImportItem>();
+        var hashes = new HashSet<string>(_scripts.Select(x => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(x.Script)))), StringComparer.OrdinalIgnoreCase);
+        var added = false;
+        foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var info = new FileInfo(path);
+                if (!info.Exists) throw new FileNotFoundException("文件不存在");
+                if (info.Length > 2_000_000) throw new InvalidOperationException("音源脚本超过 2 MB");
+                if (!new[] { ".js", ".txt" }.Contains(info.Extension, StringComparer.OrdinalIgnoreCase)) throw new InvalidOperationException("请选择 .js 或 .txt 文件");
+                var script = File.ReadAllText(path);
+                var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(script)));
+                if (!hashes.Add(hash)) { results.Add(new(path, false, true, "内容重复，已跳过", null)); continue; }
+                var definition = Add(script, string.Empty, info.Name[..^info.Extension.Length], save: false);
+                added = true; results.Add(new(path, true, false, null, definition));
+            }
+            catch (Exception ex) { results.Add(new(path, false, false, ex.Message, null)); }
+        }
+        if (added) Save();
+        return results;
+    }
+
+    private LxScriptDefinition Add(string script, string sourceUrl, string? fallbackName = null, bool save = true)
     {
         var runtime = new LxScriptRuntime(script, fallbackName);
         var metadata = runtime.Metadata;
@@ -64,7 +91,7 @@ public sealed class LxScriptStore : IDisposable
         var definition = new LxScriptDefinition(metadata, script, sourceUrl);
         _scripts.Add(definition);
         _runtimes[metadata.Id] = runtime;
-        Save();
+        if (save) Save();
         return definition;
     }
 

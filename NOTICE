@@ -1,0 +1,5 @@
+PureTune source code Copyright (c) 2026 i-han9. Earlier releases were MIT licensed; the original MIT copyright notice is retained here for attribution.
+
+KugouSearchAdapter is an independent protocol mapping informed by LX Music's kg.cjs adapter (Apache-2.0 with applicable additional terms). No upstream script or credentials are distributed.
+
+Third-party native BASS libraries remain subject to their own licenses.

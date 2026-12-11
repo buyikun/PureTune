@@ -119,3 +119,7 @@ dotnet publish CloudLitePlayer/CloudLitePlayer.csproj -c Release -r win-x64 --se
 ## Author
 
 - **i-han9**
+
+## 许可证
+
+自第二批任务起，PureTune 按 GPL-3.0 发布；历史 MIT 版权声明见 [NOTICE](NOTICE)。BASS 原生库仍按其自身许可使用。
