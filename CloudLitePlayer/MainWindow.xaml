@@ -26,6 +26,19 @@
     </shell:WindowChrome.WindowChrome>
 
     <Window.Resources>
+        <Style x:Key="SettingsNavButtonStyle" TargetType="Button">
+            <Setter Property="Margin" Value="0,2"/>
+            <Setter Property="Padding" Value="12,10"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextSecondary}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value><ControlTemplate TargetType="Button"><Border Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border></ControlTemplate></Setter.Value>
+            </Setter>
+        </Style>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
 
         <!-- Ambient Fluid Glow Storyboard (Frame rate dynamically controlled by TargetFps setting) -->
@@ -2955,7 +2968,7 @@
         <Grid x:Name="SettingsOverlay" Visibility="Collapsed" Background="#5A0B0E18"
               shell:WindowChrome.IsHitTestVisibleInChrome="True"
               MouseLeftButtonDown="SettingsBackdrop_MouseDown">
-            <Border x:Name="SettingsCard" Width="568" MaxHeight="700" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20"
+            <Border x:Name="SettingsCard" Width="920" Height="660" MaxHeight="760" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20"
                     Background="{DynamicResource ThemeSettingsBgBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}"
                     BorderThickness="1" CornerRadius="22"
                     shell:WindowChrome.IsHitTestVisibleInChrome="True"
@@ -2976,7 +2989,7 @@
                     <Grid Grid.Row="0" Margin="0,0,4,16">
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="偏好设置" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource ThemeTextPrimary}"/>
-                            <TextBlock Text="PureTune · 设计师配色、播放淡出、性能与账号" FontSize="11.5"
+                            <TextBlock x:Name="SettingsSubtitleText" Text="账号、音源、播放与外观" FontSize="11.5"
                                        Foreground="{DynamicResource ThemeTextSecondary}" Margin="0,2,0,0"/>
                         </StackPanel>
                         <Button Content="✕" HorizontalAlignment="Right" VerticalAlignment="Center" Width="34" Height="34" FontSize="13.5"
@@ -2985,9 +2998,21 @@
                                 Style="{StaticResource IconButtonStyle}" Click="CloseSettings_Click"/>
                     </Grid>
 
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="154"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                            <TextBlock Text="偏好设置" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextSecondary}" Margin="12,4,0,8"/>
+                            <Button Content="账号" Tag="Account" Style="{StaticResource SettingsNavButtonStyle}" Click="SettingsCategory_Click"/>
+                            <Button Content="音源" Tag="Sources" Style="{StaticResource SettingsNavButtonStyle}" Click="SettingsCategory_Click"/>
+                            <Button Content="播放" Tag="Playback" Style="{StaticResource SettingsNavButtonStyle}" Click="SettingsCategory_Click"/>
+                            <Button Content="外观" Tag="Appearance" Style="{StaticResource SettingsNavButtonStyle}" Click="SettingsCategory_Click"/>
+                            <Button Content="关于" Tag="About" Style="{StaticResource SettingsNavButtonStyle}" Click="SettingsCategory_Click"/>
+                        </StackPanel>
+                        <ScrollViewer x:Name="SettingsContentScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
                         <StackPanel>
+                            <TextBlock x:Name="SettingsCategoryTitle" Text="外观" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource ThemeTextPrimary}" Margin="2,0,0,12"/>
                             <!-- Section 1: Designer Color Palettes & Visuals -->
+                            <StackPanel x:Name="SettingsAppearancePage">
                             <TextBlock Text="外观与设计师配色" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextSecondary}" Margin="4,0,0,8"/>
                             <Border Background="{DynamicResource ThemeSettingsCardBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="14" Margin="0,0,0,16">
                                 <StackPanel>
@@ -3139,7 +3164,8 @@
                                     </Grid>
                                 </StackPanel>
                             </Border>
-
+                            </StackPanel>
+                            <StackPanel x:Name="SettingsPlaybackPage" Visibility="Collapsed">
                             <!-- Section 2: Pause Fade & Playback Engine -->
                             <TextBlock Text="播放设置" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextSecondary}" Margin="4,0,0,8"/>
                             <Border Background="{DynamicResource ThemeSettingsCardBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="14" Margin="0,0,0,16">
@@ -3162,7 +3188,6 @@
                                                Foreground="{DynamicResource ThemeAccentBrush}" FontWeight="Medium"/>
                                 </StackPanel>
                             </Border>
-
                             <!-- Section 3: Performance, Memory & Storage -->
                             <TextBlock Text="性能、内存与缓存管理" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextSecondary}" Margin="4,0,0,8"/>
                             <Border Background="{DynamicResource ThemeSettingsCardBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="14" Margin="0,0,0,16">
@@ -3202,9 +3227,18 @@
                                     </Grid>
                                 </StackPanel>
                             </Border>
+                                <TextBlock Text="解析与播放上报" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextSecondary}" Margin="4,0,0,8"/>
+                                <Border Background="{DynamicResource ThemeSettingsCardBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="14">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="85"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="网易云解析" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource ThemeTextSecondary}"/><ComboBox x:Name="NeteasePlaybackCombo" Grid.Column="1" Height="32" FontSize="11" SelectedValuePath="Tag" SelectionChanged="NeteasePlayback_Changed" Background="{DynamicResource ThemeSettingsBgBrush}" Foreground="{DynamicResource ThemeTextPrimary}" BorderBrush="{DynamicResource ThemeBorderBrush}"><ComboBoxItem Content="音源脚本" Tag="Script"/><ComboBoxItem Content="官方账号会员" Tag="Official"/><ComboBoxItem Content="官方优先，失败转音源" Tag="OfficialThenScript"/></ComboBox></Grid>
+                                        <Grid Margin="0,0,0,10"><Grid.ColumnDefinitions><ColumnDefinition Width="85"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="QQ 音乐解析" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource ThemeTextSecondary}"/><ComboBox x:Name="QQPlaybackCombo" Grid.Column="1" Height="32" FontSize="11" SelectedValuePath="Tag" SelectionChanged="QQPlayback_Changed" Background="{DynamicResource ThemeSettingsBgBrush}" Foreground="{DynamicResource ThemeTextPrimary}" BorderBrush="{DynamicResource ThemeBorderBrush}"><ComboBoxItem Content="音源脚本" Tag="Script"/><ComboBoxItem Content="官方账号会员" Tag="Official"/><ComboBoxItem Content="官方优先，失败转音源" Tag="OfficialThenScript"/></ComboBox></Grid>
+                                        <CheckBox x:Name="ReportPlaybackCheckBox" Content="播放记录上报到原平台（满 15 秒后）" IsChecked="True" Checked="ReportPlayback_Changed" Unchecked="ReportPlayback_Changed" FontSize="11" Foreground="{DynamicResource ThemeTextSecondary}"/>
+                                    </StackPanel>
+                                </Border>
 
-                            <!-- Section 4: Accounts & Sources -->
-                            <TextBlock Text="账号与音源管理" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextSecondary}" Margin="4,0,0,8"/>
+                            </StackPanel>
+                            <StackPanel x:Name="SettingsAccountPage" Visibility="Collapsed">
+                            <TextBlock Text="账号与收藏同步" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextSecondary}" Margin="4,0,0,8"/>
                             <Border Background="{DynamicResource ThemeSettingsCardBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="14" Margin="0,0,0,16">
                                 <StackPanel>
                                     <Grid Margin="0,0,0,10">
@@ -3239,132 +3273,71 @@
                                         </StackPanel>
                                     </Expander>
                                     <Border Height="1" Background="{DynamicResource ThemeBorderBrush}" Margin="0,12,0,10"/>
-                                    <Grid>
-                                        <StackPanel VerticalAlignment="Center" Margin="0,0,52,0">
-                                            <TextBlock Text="同步洛雪歌曲到已登录账号" FontSize="12.5"
-                                                       Foreground="{DynamicResource ThemeTextPrimary}"/>
-                                            <TextBlock Text="按歌名、歌手和曲长匹配到网易云与 QQ；取消时只撤回本应用添加的收藏。"
-                                                       FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0"
-                                                       Foreground="{DynamicResource ThemeTextSecondary}"/>
-                                        </StackPanel>
-                                        <CheckBox x:Name="CrossPlatformLikeSyncCheckBox" HorizontalAlignment="Right"
-                                                  IsChecked="False" Style="{StaticResource MinimalToggleSwitchStyle}"
-                                                  Checked="CrossPlatformLikeSync_Changed"
-                                                  Unchecked="CrossPlatformLikeSync_Changed"/>
-                                    </Grid>
-                                    <TextBlock Text="目标未登录、未找到可信同曲或平台接口失败时不会添加。"
-                                               FontSize="10" TextWrapping="Wrap" Margin="0,5,0,0"
-                                               Foreground="{DynamicResource ThemeTextSecondary}"/>
-
-                                    <Border Height="1" Background="{DynamicResource ThemeBorderBrush}" Margin="0,12,0,10"/>
-                                    <TextBlock Text="音源管理" FontSize="12.5" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource ThemeTextPrimary}"/>
-                                    <TextBlock Text="搜索曲库内置；洛雪脚本仅在本机加密保存，不上传或同步，并负责播放解析。"
-                                               FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0"
-                                               Foreground="{DynamicResource ThemeTextSecondary}"/>
-                                    <Grid Margin="0,8,0,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox x:Name="LxScriptUrlBox" Height="29" FontSize="11" Padding="8,0"
-                                                 VerticalContentAlignment="Center" Background="{DynamicResource ThemeSettingsBgBrush}"
-                                                 Foreground="{DynamicResource ThemeTextPrimary}" BorderBrush="{DynamicResource ThemeBorderBrush}"
-                                                 ToolTip="洛雪 .js 音源链接"/>
-                                        <Button Grid.Column="1" Content="添加链接" Margin="6,0,0,0" Padding="10,4"
-                                                Background="{DynamicResource ThemeSurfaceBrush}" Foreground="{DynamicResource ThemeTextPrimary}"
-                                                Style="{StaticResource IconButtonStyle}" Click="LxScriptAddUrl_Click"/>
-                                        <Button Grid.Column="2" Content="批量文件" Margin="6,0,0,0" Padding="10,4"
-                                                Background="{DynamicResource ThemeSurfaceBrush}" Foreground="{DynamicResource ThemeTextPrimary}"
-                                                Style="{StaticResource IconButtonStyle}" Click="LxScriptAddFiles_Click"/>
-                                    </Grid>
-                                    <TextBlock x:Name="LxScriptBatchResultsText" Visibility="Collapsed" FontSize="10" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource ThemeTextSecondary}"/>
-                                    <ItemsControl x:Name="LxScriptsList" Margin="0,6,0,0">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Border BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,3">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                        <StackPanel>
-                                                            <TextBlock Text="{Binding Name}" FontSize="11.5" Foreground="{DynamicResource ThemeTextPrimary}"/>
-                                                            <TextBlock FontSize="9.5" TextWrapping="Wrap" Foreground="{DynamicResource ThemeTextSecondary}">
-                                                                <Run Text="{Binding Version}"/><Run Text=" · "/><Run Text="{Binding Author}"/><Run Text=" · "/><Run Text="{Binding SourcesText}"/><Run Text=" · "/><Run Text="{Binding QualitysText}"/>
-                                                            </TextBlock>
-                                                        </StackPanel>
-                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                                            <CheckBox IsChecked="{Binding Enabled}" Tag="{Binding Id}" Checked="LxScriptEnabled_Changed" Unchecked="LxScriptEnabled_Changed" Margin="3"/>
-                                                            <Button Content="更新" Tag="{Binding Id}" Click="LxScriptUpdate_Click" Padding="5,2"/>
-                                                            <Button Content="↑" Tag="{Binding Id}" Click="LxScriptUp_Click" Padding="5,2"/>
-                                                            <Button Content="↓" Tag="{Binding Id}" Click="LxScriptDown_Click" Padding="5,2" Margin="2,0"/>
-                                                            <Button Content="移除" Tag="{Binding Id}" Click="LxScriptRemove_Click" Padding="5,2"/>
-                                                        </StackPanel>
-                                                    </Grid>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <Grid Margin="0,10,0,0">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                        <TextBlock Text="网易云解析" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource ThemeTextSecondary}"/>
-                                        <ComboBox x:Name="NeteasePlaybackCombo" Grid.Column="1" Height="29" FontSize="11" SelectedValuePath="Tag" SelectionChanged="NeteasePlayback_Changed"
-                                                  Background="{DynamicResource ThemeSettingsBgBrush}" Foreground="{DynamicResource ThemeTextPrimary}" BorderBrush="{DynamicResource ThemeBorderBrush}">
-                                            <ComboBoxItem Content="音源脚本" Tag="Script"/><ComboBoxItem Content="官方账号会员" Tag="Official"/><ComboBoxItem Content="官方优先，失败转音源" Tag="OfficialThenScript"/>
-                                        </ComboBox>
-                                    </Grid>
-                                    <Grid Margin="0,6,0,0">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                        <TextBlock Text="QQ 音乐解析" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource ThemeTextSecondary}"/>
-                                        <ComboBox x:Name="QQPlaybackCombo" Grid.Column="1" Height="29" FontSize="11" SelectedValuePath="Tag" SelectionChanged="QQPlayback_Changed"
-                                                  Background="{DynamicResource ThemeSettingsBgBrush}" Foreground="{DynamicResource ThemeTextPrimary}" BorderBrush="{DynamicResource ThemeBorderBrush}">
-                                            <ComboBoxItem Content="音源脚本" Tag="Script"/><ComboBoxItem Content="官方账号会员" Tag="Official"/><ComboBoxItem Content="官方优先，失败转音源" Tag="OfficialThenScript"/>
-                                        </ComboBox>
-                                    </Grid>
-                                    <Grid Margin="0,8,0,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="70"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <CheckBox x:Name="ReportPlaybackCheckBox" Grid.ColumnSpan="2" Content="播放记录上报到原平台（满 15 秒后）" IsChecked="True" Checked="ReportPlayback_Changed" Unchecked="ReportPlayback_Changed" FontSize="11" Foreground="{DynamicResource ThemeTextSecondary}"/>
-                                    </Grid>
-</StackPanel>
-                            </Border>
-
-                            <!-- Section 5: Shortcuts & About -->
-                            <TextBlock Text="快捷键与关于" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextSecondary}" Margin="4,0,0,8"/>
-                            <Border Background="{DynamicResource ThemeSettingsCardBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="14" Margin="0,0,0,4">
-                                <StackPanel>
-                                    <WrapPanel Margin="0,0,0,10">
-                                        <Border Background="{DynamicResource ThemeSurfaceBrush}" CornerRadius="6" Padding="7,3" Margin="0,0,8,6">
-                                            <TextBlock Text="Space  播放 / 暂停" FontSize="11" Foreground="{DynamicResource ThemeTextPrimary}"/>
-                                        </Border>
-                                        <Border Background="{DynamicResource ThemeSurfaceBrush}" CornerRadius="6" Padding="7,3" Margin="0,0,8,6">
-                                            <TextBlock Text="← / →  上 / 下一首" FontSize="11" Foreground="{DynamicResource ThemeTextPrimary}"/>
-                                        </Border>
-                                        <Border Background="{DynamicResource ThemeSurfaceBrush}" CornerRadius="6" Padding="7,3" Margin="0,0,8,6">
-                                            <TextBlock Text="↑ / ↓  调节音量" FontSize="11" Foreground="{DynamicResource ThemeTextPrimary}"/>
-                                        </Border>
-                                        <Border Background="{DynamicResource ThemeSurfaceBrush}" CornerRadius="6" Padding="7,3" Margin="0,0,8,6">
-                                            <TextBlock Text="Esc  收起歌词 / 设置" FontSize="11" Foreground="{DynamicResource ThemeTextPrimary}"/>
-                                        </Border>
-                                        <Border Background="{DynamicResource ThemeSurfaceBrush}" CornerRadius="6" Padding="7,3" Margin="0,0,0,6">
-                                            <TextBlock Text="Ctrl + 滚轮  桌面歌词字号" FontSize="11" Foreground="{DynamicResource ThemeTextPrimary}"/>
-                                        </Border>
-                                    </WrapPanel>
-                                    <Grid>
-                                        <TextBlock Text="PureTune v1.0 · .NET 10 Native WPF · BASS Gapless Engine" FontSize="11"
-                                                   Foreground="{DynamicResource ThemeTextSecondary}" Opacity="0.76" VerticalAlignment="Center"/>
-                                        <Button HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,2"
-                                                ToolTip="打开 GitHub 仓库：https://github.com/buyikun/PureTune"
-                                                Style="{StaticResource IconButtonStyle}" Click="OpenGitHubRepo_Click">
-                                            <TextBlock Text="by i-han9 · GitHub ↗" FontSize="11" FontWeight="Medium"
-                                                       Foreground="{DynamicResource ThemeTextSecondary}" Opacity="0.78"/>
-                                        </Button>
-                                    </Grid>
+                                    <Grid><StackPanel VerticalAlignment="Center" Margin="0,0,52,0"><TextBlock Text="同步洛雪歌曲到已登录账号" FontSize="12.5" Foreground="{DynamicResource ThemeTextPrimary}"/><TextBlock Text="按歌名、歌手和曲长匹配到网易云与 QQ；取消时只撤回本应用添加的收藏。" FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource ThemeTextSecondary}"/></StackPanel><CheckBox x:Name="CrossPlatformLikeSyncCheckBox" HorizontalAlignment="Right" IsChecked="False" Style="{StaticResource MinimalToggleSwitchStyle}" Checked="CrossPlatformLikeSync_Changed" Unchecked="CrossPlatformLikeSync_Changed"/></Grid>
+                                    <TextBlock Text="目标未登录、未找到可信同曲或平台接口失败时不会添加。" FontSize="10" TextWrapping="Wrap" Margin="0,5,0,0" Foreground="{DynamicResource ThemeTextSecondary}"/>
                                 </StackPanel>
                             </Border>
+                            </StackPanel>
+                            <StackPanel x:Name="SettingsSourcesPage" Visibility="Collapsed">
+                                <TextBlock Text="本机音源" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextSecondary}" Margin="4,0,0,8"/>
+                                <Border Background="{DynamicResource ThemeSettingsCardBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="16" Margin="0,0,0,16">
+                                    <StackPanel>
+                                        <TextBlock Text="已添加音源" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextPrimary}"/>
+                                        <TextBlock Text="链接或批量导入脚本；内容只在本机加密保存。" FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource ThemeTextSecondary}"/>
+                                        <Grid Margin="0,10,0,0">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <TextBox x:Name="LxScriptUrlBox" Height="32" FontSize="11" Padding="9,0" VerticalContentAlignment="Center" Background="{DynamicResource ThemeSettingsBgBrush}" Foreground="{DynamicResource ThemeTextPrimary}" BorderBrush="{DynamicResource ThemeBorderBrush}" ToolTip="洛雪 .js 音源链接"/>
+                                            <Button Grid.Column="1" Content="添加链接" Margin="7,0,0,0" Padding="14,7" Style="{StaticResource AccentButtonStyle}" Click="LxScriptAddUrl_Click"/>
+                                            <Button Grid.Column="2" Content="批量文件" Margin="7,0,0,0" Padding="14,7" Background="{DynamicResource ThemeSurfaceBrush}" Foreground="{DynamicResource ThemeTextPrimary}" Style="{StaticResource IconButtonStyle}" Click="LxScriptAddFiles_Click"/>
+                                        </Grid>
+                                        <TextBlock x:Name="LxScriptBatchResultsText" Visibility="Collapsed" FontSize="10.5" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource ThemeTextSecondary}"/>
+                                        <ItemsControl x:Name="LxScriptsList" Margin="0,8,0,0">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{DynamicResource ThemeSettingsBgBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="11" Margin="0,4">
+                                                        <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextPrimary}"/>
+                                                                <TextBlock FontSize="10" TextWrapping="Wrap" Foreground="{DynamicResource ThemeTextSecondary}" Margin="0,3,0,0"><Run Text="v"/><Run Text="{Binding Version}"/><Run Text=" · "/><Run Text="{Binding Author}"/></TextBlock>
+                                                                <TextBlock Text="{Binding SourcesText, StringFormat=平台：{0}}" FontSize="10" Foreground="{DynamicResource ThemeAccentBrush}" Margin="0,3,0,0"/>
+                                                                <ItemsControl ItemsSource="{Binding QualitySummaryItems}" Margin="0,2,0,0"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate><Border Background="{DynamicResource ThemeSurfaceBrush}" CornerRadius="7" Padding="6,2" Margin="0,0,4,3"><TextBlock Text="{Binding}" FontSize="9.5" Foreground="{DynamicResource ThemeTextSecondary}"/></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                                <CheckBox IsChecked="{Binding Enabled}" Tag="{Binding Id}" Style="{StaticResource MinimalToggleSwitchStyle}" Checked="LxScriptEnabled_Changed" Unchecked="LxScriptEnabled_Changed" Margin="4" ToolTip="启用音源"/>
+                                                                <Button Content="更新" Tag="{Binding Id}" Click="LxScriptUpdate_Click" Padding="7,4" Style="{StaticResource IconButtonStyle}"/>
+                                                                <Button Content="↑" Tag="{Binding Id}" Click="LxScriptUp_Click" Padding="7,4" Style="{StaticResource IconButtonStyle}" ToolTip="优先级上移"/>
+                                                                <Button Content="↓" Tag="{Binding Id}" Click="LxScriptDown_Click" Padding="7,4" Style="{StaticResource IconButtonStyle}" ToolTip="优先级下移"/>
+                                                                <Button Content="删除" Tag="{Binding Id}" Click="LxScriptRemove_Click" Padding="7,4" Style="{StaticResource IconButtonStyle}"/>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel x:Name="SettingsAboutPage" Visibility="Collapsed">
+                                    <TextBlock Text="快捷键与关于" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextSecondary}" Margin="4,0,0,8"/>
+                                    <Border Background="{DynamicResource ThemeSettingsCardBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="14" Margin="0,0,0,4">
+                                    <StackPanel>
+                                    <WrapPanel Margin="0,0,0,10">
+                                        <Border Background="{DynamicResource ThemeSurfaceBrush}" CornerRadius="6" Padding="7,3" Margin="0,0,8,6"><TextBlock Text="Space  播放 / 暂停" FontSize="11" Foreground="{DynamicResource ThemeTextPrimary}"/></Border>
+                                        <Border Background="{DynamicResource ThemeSurfaceBrush}" CornerRadius="6" Padding="7,3" Margin="0,0,8,6"><TextBlock Text="← / →  上 / 下一首" FontSize="11" Foreground="{DynamicResource ThemeTextPrimary}"/></Border>
+                                        <Border Background="{DynamicResource ThemeSurfaceBrush}" CornerRadius="6" Padding="7,3" Margin="0,0,8,6"><TextBlock Text="↑ / ↓  调节音量" FontSize="11" Foreground="{DynamicResource ThemeTextPrimary}"/></Border>
+                                        <Border Background="{DynamicResource ThemeSurfaceBrush}" CornerRadius="6" Padding="7,3" Margin="0,0,8,6"><TextBlock Text="Esc  收起歌词 / 设置" FontSize="11" Foreground="{DynamicResource ThemeTextPrimary}"/></Border>
+                                        <Border Background="{DynamicResource ThemeSurfaceBrush}" CornerRadius="6" Padding="7,3" Margin="0,0,0,6"><TextBlock Text="Ctrl + 滚轮  桌面歌词字号" FontSize="11" Foreground="{DynamicResource ThemeTextPrimary}"/></Border>
+                                    </WrapPanel>
+                                    <Grid>
+                                        <TextBlock Text="PureTune v1.0 · .NET 10 Native WPF · BASS Gapless Engine" FontSize="11" Foreground="{DynamicResource ThemeTextSecondary}" VerticalAlignment="Center"/>
+                                        <Button HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,2" ToolTip="打开 GitHub 仓库：https://github.com/buyikun/PureTune" Style="{StaticResource IconButtonStyle}" Click="OpenGitHubRepo_Click"><TextBlock Text="by i-han9 · GitHub ↗" FontSize="11" Foreground="{DynamicResource ThemeTextSecondary}"/></Button>
+                                    </Grid>
+                                    </StackPanel>
+                                    </Border>
+                            </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
+                    </Grid>
                 </Grid>
             </Border>
         </Grid>

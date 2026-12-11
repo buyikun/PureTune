@@ -620,6 +620,19 @@ public partial class MainWindow : Window
         return null;
     }
 
+    private static T? FindDescendant<T>(DependencyObject root, Func<T, bool> predicate) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match && predicate(match)) return match;
+            var nested = FindDescendant(child, predicate);
+            if (nested != null) return nested;
+        }
+        return null;
+    }
+
     /// <summary>
     /// 内存裁剪（全代 GC + 工作集裁剪）很重，放在 UI 线程会卡住动画和 20Hz 进度 tick。
     /// 改到后台线程执行；_memoryTrimming 防止多次请求排队互相踩踏。
@@ -6674,6 +6687,39 @@ public partial class MainWindow : Window
     }
 
     private void CloseSettings_Click(object sender, RoutedEventArgs e) => CloseSettingsPanel();
+
+    private void SettingsCategory_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string category }) return;
+        var pages = new Dictionary<string, (string Title, string Subtitle, StackPanel Page)>
+        {
+            ["Account"] = ("账号", "网易云与 QQ 登录、会员状态和收藏同步", SettingsAccountPage),
+            ["Sources"] = ("音源", "本机音源管理与导入结果", SettingsSourcesPage),
+            ["Playback"] = ("播放", "解析模式、播放上报与性能选项", SettingsPlaybackPage),
+            ["Appearance"] = ("外观", "配色、歌词效果与播放器表现", SettingsAppearancePage),
+            ["About"] = ("关于", "快捷键与 PureTune 信息", SettingsAboutPage)
+        };
+        if (!pages.TryGetValue(category, out var selected)) return;
+        foreach (var page in pages.Values) page.Page.Visibility = Visibility.Collapsed;
+        selected.Page.Visibility = Visibility.Visible;
+        selected.Page.Opacity = 0;
+        var pageTranslate = selected.Page.RenderTransform as TranslateTransform ?? new TranslateTransform();
+        selected.Page.RenderTransform = pageTranslate;
+        pageTranslate.Y = 8;
+        selected.Page.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(170)) { EasingFunction = SharedEaseOutQuart });
+        pageTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(190)) { EasingFunction = SharedEaseOutQuart });
+        SettingsCategoryTitle.Text = selected.Title;
+        SettingsSubtitleText.Text = selected.Subtitle;
+        SettingsContentScroll.ScrollToTop();
+        foreach (var nav in new[] { "Account", "Sources", "Playback", "Appearance", "About" }
+                     .Select(tag => FindDescendant<Button>(SettingsCard, button => Equals(button.Tag, tag)))
+                     .OfType<Button>())
+        {
+            bool active = Equals(nav.Tag, category);
+            nav.Background = active ? (System.Windows.Media.Brush)FindResource("ThemeHoverBrush") : System.Windows.Media.Brushes.Transparent;
+            nav.Foreground = (System.Windows.Media.Brush)FindResource(active ? "ThemeTextPrimary" : "ThemeTextSecondary");
+        }
+    }
 
     private void SettingsBackdrop_MouseDown(object sender, MouseButtonEventArgs e) => CloseSettingsPanel();
 

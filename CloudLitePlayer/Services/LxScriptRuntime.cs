@@ -13,7 +13,7 @@ namespace CloudLitePlayer.Services;
 /// <summary>Runs user LX scripts in isolated, constrained Jint engines. CLR interop is never enabled.</summary>
 public sealed class LxScriptRuntime : IDisposable
 {
-    private static readonly HashSet<string> ValidSources = new(["kw", "kg", "tx", "wy", "mg", "local"], StringComparer.Ordinal);
+    private static readonly HashSet<string> ValidSources = new(["kw", "kg", "tx", "wy", "mg"], StringComparer.Ordinal);
     private static readonly HashSet<string> ValidQualities = new(["128k", "320k", "flac", "flac24bit"], StringComparer.Ordinal);
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Engine _engine;
@@ -50,20 +50,49 @@ public sealed class LxScriptRuntime : IDisposable
         if (eventName != "inited") throw new InvalidDataException("音源脚本未发送 inited 初始化声明");
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
-        var sources = ReadStringArray(root, "sources").Where(ValidSources.Contains).Distinct(StringComparer.Ordinal).ToArray();
-        var qualitys = ReadStringArray(root, "qualitys").Where(ValidQualities.Contains).Distinct(StringComparer.Ordinal).ToArray();
-        if (sources.Length == 0 || qualitys.Length == 0) throw new InvalidDataException("音源 inited 声明没有有效平台或音质");
+        var sources = new List<string>();
+        var qualitysBySource = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (root.TryGetProperty("sources", out var declaredSources) && declaredSources.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var platform in declaredSources.EnumerateObject())
+            {
+                if (!ValidSources.Contains(platform.Name) || platform.Value.ValueKind != JsonValueKind.Object) continue;
+                var actions = ReadStringArray(platform.Value, "actions");
+                var qualities = ReadStringArray(platform.Value, "qualitys").Where(ValidQualities.Contains).Distinct(StringComparer.Ordinal).ToArray();
+                if (!actions.Contains("musicUrl", StringComparer.Ordinal) || qualities.Length == 0) continue;
+                sources.Add(platform.Name);
+                qualitysBySource[platform.Name] = qualities;
+            }
+        }
+        else
+        {
+            sources.AddRange(ReadStringArray(root, "sources").Where(ValidSources.Contains).Distinct(StringComparer.Ordinal));
+            var legacyQualities = ReadStringArray(root, "qualitys").Where(ValidQualities.Contains).Distinct(StringComparer.Ordinal).ToArray();
+            foreach (var source in sources) qualitysBySource[source] = legacyQualities;
+        }
+        var qualitys = ValidSources.Order(StringComparer.Ordinal)
+            .SelectMany(source => qualitysBySource.TryGetValue(source, out var declared) ? declared : [])
+            .Distinct(StringComparer.Ordinal).ToArray();
+        if (sources.Count == 0 || qualitys.Length == 0) throw new InvalidDataException("音源 inited 声明没有有效平台或音质");
+        var header = ReadHeaderMetadata(script);
         Metadata = new LxScriptMetadata
         {
-            Name = ReadString(root, "name", fallbackName ?? "未命名音源"),
-            Description = ReadString(root, "description", ""), Version = ReadString(root, "version", ""),
-            Author = ReadString(root, "author", ""), Homepage = ReadString(root, "homepage", ""),
-            Sources = sources, Qualitys = qualitys
+            Name = ReadString(root, "name", header.GetValueOrDefault("name", fallbackName ?? "未命名音源")),
+            Description = ReadString(root, "description", header.GetValueOrDefault("description", "")),
+            Version = ReadString(root, "version", header.GetValueOrDefault("version", "")),
+            Author = ReadString(root, "author", header.GetValueOrDefault("author", "")),
+            Homepage = ReadString(root, "homepage", header.GetValueOrDefault("homepage", "")),
+            Sources = sources.ToArray(), Qualitys = qualitys,
+            QualitysBySource = qualitysBySource
         };
     }
 
     public async Task<string> ResolveAsync(TrackItem track, string quality, CancellationToken ct)
     {
+        if (!Metadata.Sources.Contains(track.LXSourceId, StringComparer.Ordinal))
+            throw new InvalidOperationException($"音源未声明平台 {track.LXSourceId}");
+        if (Metadata.QualitysBySource.TryGetValue(track.LXSourceId, out var declaredQualities) && !declaredQualities.Contains(quality, StringComparer.Ordinal))
+            throw new InvalidOperationException($"音源未声明 {track.LXSourceId} 平台的 {quality} 音质");
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -127,6 +156,30 @@ public sealed class LxScriptRuntime : IDisposable
     private static string[] ReadStringArray(JsonElement root, string property) => root.TryGetProperty(property, out var v) && v.ValueKind == JsonValueKind.Array
         ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString() ?? "").ToArray() : [];
     private static string ReadString(JsonElement root, string property, string fallback) => root.TryGetProperty(property, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? fallback : fallback;
+    private static Dictionary<string, string> ReadHeaderMetadata(string script)
+    {
+        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in script.Split('\n').Take(80))
+        {
+            var raw = line.Trim();
+            if (raw is "/*" or "/**" or "*/") continue;
+            var trimmed = raw.TrimStart('*').Trim();
+            if (!trimmed.StartsWith("//", StringComparison.Ordinal) && !raw.StartsWith('*'))
+            {
+                if (trimmed.Length > 0) break;
+                continue;
+            }
+            var comment = trimmed.StartsWith("//", StringComparison.Ordinal) ? trimmed[2..].Trim() : trimmed;
+            if (!comment.StartsWith('@')) continue;
+            var split = comment.IndexOfAny([' ', '\t', ':']);
+            if (split <= 1 || split >= comment.Length - 1) continue;
+            var key = comment[1..split].Trim().ToLowerInvariant();
+            var value = comment[(split + 1)..].Trim().TrimStart(':').Trim();
+            if (key is "name" or "description" or "version" or "author" or "homepage" && value.Length > 0)
+                values[key] = value;
+        }
+        return values;
+    }
     private async Task<string> SendRequestAsync(string id, string url, string optionsJson)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))

@@ -18,7 +18,19 @@ var server = Task.Run(async () =>
     await context.Response.OutputStream.WriteAsync(bytes); context.Response.Close();
 });
 var script = """
-lx.send('inited',{name:'Harness',version:'1',sources:['wy','invalid'],qualitys:['128k','320k']});
+// @name: Harness Header
+// @version: 1.2.3
+// @author: Harness Author
+lx.send('inited',{status:true,openDevTools:false,sources:{
+  kw:{name:'Kuwo',type:'music',actions:['musicUrl'],qualitys:['128k','320k','illegal']},
+  kg:{name:'Kugou',type:'music',actions:['musicUrl'],qualitys:['128k','flac']},
+  tx:{name:'QQ',type:'music',actions:['musicUrl'],qualitys:['320k']},
+  wy:{name:'NetEase',type:'music',actions:['musicUrl'],qualitys:['128k','flac24bit']},
+  mg:{name:'Migu',type:'music',actions:['musicUrl'],qualitys:['flac','unsupported']},
+  local:{name:'Local',type:'music',actions:['musicUrl'],qualitys:['128k']},
+  invalid:{name:'Invalid',type:'music',actions:['search'],qualitys:['320k']},
+  noQuality:{name:'No quality',type:'music',actions:['musicUrl'],qualitys:['lossless']}
+}});
 lx.on('request', async ({source,action,info}) => {
   if(lx.utils.crypto.md5('abc')!=='900150983cd24fb0d6963f7d28e17f72') throw Error('md5');
   const b=Buffer.from('hello'); if(b.toString()!=='hello'||lx.utils.buffer.bufToString(b)!=='hello') throw Error('buffer');
@@ -32,8 +44,17 @@ lx.on('request', async ({source,action,info}) => {
 """.Replace("PORT", port.ToString());
 using (var runtime = new LxScriptRuntime(script))
 {
-    Check(runtime.Metadata.Name == "Harness" && runtime.Metadata.Sources.SequenceEqual(["wy"]), "inited validation");
+    Check(runtime.Metadata.Name == "Harness Header" && runtime.Metadata.Version == "1.2.3" && runtime.Metadata.Author == "Harness Author", "header metadata");
+    Check(runtime.Metadata.Sources.SequenceEqual(["kw","kg","tx","wy","mg"]), "real inited source filtering");
+    Check(runtime.Metadata.QualitysBySource["kw"].SequenceEqual(["128k","320k"]) && runtime.Metadata.QualitysBySource["kg"].SequenceEqual(["128k","flac"])
+        && runtime.Metadata.QualitysBySource["tx"].SequenceEqual(["320k"]) && runtime.Metadata.QualitysBySource["wy"].SequenceEqual(["128k","flac24bit"])
+        && runtime.Metadata.QualitysBySource["mg"].SequenceEqual(["flac"]), "per-platform qualities");
     Check(await runtime.ResolveAsync(new TrackItem { LXSourceId="wy", LXTrackId="42", DurationMs=123000 }, "128k", default) == "https://example.org/wy/42", "musicUrl result");
+}
+using (var legacyRuntime = new LxScriptRuntime("lx.send('inited',{name:'Legacy',sources:['wy','local','bad'],qualitys:['128k','unsupported']}); lx.on('request',()=>{});"))
+{
+    Check(legacyRuntime.Metadata.Name == "Legacy" && legacyRuntime.Metadata.Sources.SequenceEqual(["wy"])
+        && legacyRuntime.Metadata.Qualitys.SequenceEqual(["128k"]), "legacy array protocol compatibility");
 }
 await server; listener.Stop();
 var scripts = new[] {
