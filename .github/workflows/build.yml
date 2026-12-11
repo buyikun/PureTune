@@ -22,17 +22,18 @@ jobs:
         shell: pwsh
         run: |
           dotnet publish CloudLitePlayer/CloudLitePlayer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:EnableWindowsTargeting=true -o package/app
-          New-Item -ItemType Directory -Force package/runtime | Out-Null
-          Invoke-WebRequest https://builds.dotnet.microsoft.com/dotnet/10.0.0/windowsdesktop-runtime-10.0.0-win-x64.exe -OutFile package/runtime/dotnet-runtime.exe
+          choco install 7zip -y
           @'
           ;!@Install@!UTF-8!
           RunProgram="app\PureTune.exe --install"
           ;!@InstallEnd@!
           '@ | Set-Content package/sfx.txt -Encoding utf8
           Push-Location package
-          7z a -t7z payload.7z app runtime
+          7z a -t7z payload.7z app
           Pop-Location
-          $sfx = Join-Path ${env:ProgramFiles} '7-Zip\7zS.sfx'
+          $sevenZip = Get-Command 7z.exe -ErrorAction Stop | Select-Object -First 1
+          $sevenZipDir = Split-Path $sevenZip.Source
+          $sfx = Join-Path $sevenZipDir '7zS.sfx'
           if (!(Test-Path $sfx)) { throw "7-Zip SFX module not found: $sfx" }
           cmd /c "copy /b `"$sfx`"+package/sfx.txt+package/payload.7z package/PureTune-Setup.exe"
       - name: Upload installer
