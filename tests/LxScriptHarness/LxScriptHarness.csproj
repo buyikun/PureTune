@@ -8,6 +8,8 @@
     <Compile Include="../../CloudLitePlayer/Services/LxScriptRuntime.cs" Link="LxScriptRuntime.cs" />
     <Compile Include="../../CloudLitePlayer/Services/DiagnosticLogger.cs" Link="DiagnosticLogger.cs" />
     <Compile Include="../../CloudLitePlayer/Services/LxPlaybackService.cs" Link="LxPlaybackService.cs" />
+    <Compile Include="../../CloudLitePlayer/Services/PlaybackFallbackService.cs" Link="PlaybackFallbackService.cs" />
+    <Compile Include="../../CloudLitePlayer/Services/PersonalFavoriteService.cs" Link="PersonalFavoriteService.cs" />
     <Compile Include="../../CloudLitePlayer/Services/DailyRecommendationService.cs" Link="DailyRecommendationService.cs" />
     <Compile Include="../../CloudLitePlayer/Services/AccountEntitlementState.cs" Link="AccountEntitlementState.cs" />
     <Compile Include="../../CloudLitePlayer/Services/KugouSearchAdapter.cs" Link="KugouSearchAdapter.cs" />

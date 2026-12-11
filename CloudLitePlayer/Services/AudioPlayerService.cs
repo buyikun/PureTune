@@ -64,6 +64,7 @@ public class AudioPlayerService : IDisposable
             return d > TimeSpan.Zero ? d : TimeSpan.FromMilliseconds(CurrentTrack?.DurationMs ?? 0);
         }
     }
+    public TimeSpan DecodedStreamDuration => _engine.Duration;
 
     public event Action<TrackItem>? TrackChanged;
     public event Action<TrackItem, int>? TrackFinished;

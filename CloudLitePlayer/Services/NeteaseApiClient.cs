@@ -502,6 +502,20 @@ public class NeteaseApiClient : IDisposable
         return ids;
     }
 
+    public async Task<List<TrackItem>> GetSongsByIdsAsync(IEnumerable<long> ids, CancellationToken ct = default)
+    {
+        var values = ids.Where(id => id > 0).Distinct().ToArray();
+        var result = new List<TrackItem>(values.Length);
+        foreach (var batch in values.Chunk(500))
+        {
+            string c = "[" + string.Join(",", batch.Select(id => $"{{\"id\":{id}}}")) + "]";
+            using var doc = await PostWeApiAsync("/weapi/v3/song/detail", new { c }, ct);
+            if (doc.RootElement.TryGetProperty("songs", out var songs) && songs.ValueKind == JsonValueKind.Array)
+                foreach (var item in songs.EnumerateArray()) result.Add(ParseTrack(item, result.Count + 1));
+        }
+        return result;
+    }
+
     /// <summary>听歌统计：账号等级 + 累计听歌首数（需登录）。</summary>
     public async Task<(int Level, int ListenSongs)> GetListenStatsAsync(CancellationToken ct = default)
     {

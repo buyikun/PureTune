@@ -133,6 +133,8 @@ public partial class MainWindow : Window
 
     // QQ 音乐"我喜欢"的曲目 mid 集合，用来点亮收藏红心（网易云的 _likedSongIds 只对网易云有效）
     private readonly HashSet<string> _qqLikedExternalIds = [];
+    private readonly List<PersonalFavorite> _personalFavorites = [];
+    private bool _personalFavoritesLoaded;
 
     // Navigation history stack & collapsible sidebar state
     private readonly Stack<Func<Task>> _navHistory = new();
@@ -2119,6 +2121,95 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void NavPersonalFavorites_Click(object sender, RoutedEventArgs e)
+    {
+        SetSidebarDrawerOpen(false);
+        _isRoamingMode = false;
+        ShowWorkspace("个人收藏", "正在加载两平台收藏…", ("刷新", RefreshPersonalFavorites_Click), ("播放所选", WorkspacePlay_Click), ("取消收藏", RemovePersonalFavorite_Click));
+        if (!_personalFavoritesLoaded)
+        {
+            _personalFavorites.AddRange(PersonalFavoriteService.LoadCache());
+            foreach (var favorite in _personalFavorites) favorite.Track.IsLiked = true;
+            WorkspaceList.ItemsSource = _personalFavorites;
+            WorkspaceList.DisplayMemberPath = nameof(PersonalFavorite.Display);
+            WorkspaceSubtitle.Text = "正在后台刷新收藏…";
+        }
+        await RefreshPersonalFavoritesAsync();
+    }
+
+    private async void RefreshPersonalFavorites_Click(object sender, RoutedEventArgs e) => await RefreshPersonalFavoritesAsync();
+
+    private async Task RefreshPersonalFavoritesAsync()
+    {
+        try
+        {
+            var wyTask = _api.CurrentUser.IsLoggedIn ? LoadNeteaseFavoriteTracksAsync() : Task.FromResult(new List<TrackItem>());
+            var txTask = _qq.HasCookie ? _qq.GetPlaylistSongsAsync("liked") : Task.FromResult(new List<TrackItem>());
+            await Task.WhenAll(wyTask, txTask);
+            _personalFavorites.Clear();
+            _personalFavorites.AddRange(PersonalFavoriteService.Merge(wyTask.Result, txTask.Result));
+            PersonalFavoriteService.SaveCache(_personalFavorites);
+            _personalFavoritesLoaded = true;
+            foreach (var favorite in _personalFavorites) favorite.Track.IsLiked = true;
+            WorkspaceList.ItemsSource = _personalFavorites;
+            WorkspaceList.DisplayMemberPath = nameof(PersonalFavorite.Display);
+            WorkspaceSubtitle.Text = $"{_personalFavorites.Count} 首 · 来源标记网易 / QQ / 双平台";
+            SyncLikedFlags(_allTracksInView);
+        }
+        catch (Exception ex) { WorkspaceSubtitle.Text = $"收藏加载失败：{ex.Message}"; }
+    }
+
+    private async Task<List<TrackItem>> LoadNeteaseFavoriteTracksAsync()
+    {
+        var ids = await _api.GetLikedSongIdsAsync(_api.CurrentUser.UserId);
+        var tracks = await _api.GetSongsByIdsAsync(ids);
+        foreach (var track in tracks) { track.LXSourceId = "wy"; track.LXTrackId = track.Id.ToString(); track.NeteaseIdForFavorite = track.Id; }
+        return tracks;
+    }
+
+    private async void RemovePersonalFavorite_Click(object sender, RoutedEventArgs e)
+    {
+        if (WorkspaceList.SelectedItem is not PersonalFavorite selected) { ShowToast("请先选择一首收藏歌曲"); return; }
+        var track = selected.Track;
+        bool changed = false;
+        try
+        {
+            if (track.Source == MusicSource.Netease && _api.CurrentUser.IsLoggedIn && track.Id > 0)
+            {
+                changed |= await _api.ToggleLikeSongAsync(track.Id, false);
+                _likedSongIds.Remove(track.Id);
+                if (_qq.HasCookie)
+                {
+                    var counterpart = await FindCrossPlatformTrackMatchAsync(track, MusicSource.QQ);
+                    if (counterpart != null) { changed |= await _qq.SetSongLikedAsync(-counterpart.Id, 0, false); _qqLikedExternalIds.Remove(counterpart.ExternalId); }
+                }
+            }
+            else if (track.Source == MusicSource.QQ && _qq.HasCookie)
+            {
+                changed |= await _qq.SetSongLikedAsync(-track.Id, 0, false);
+                _qqLikedExternalIds.Remove(track.ExternalId);
+                if (_api.CurrentUser.IsLoggedIn)
+                {
+                    var counterpart = await FindCrossPlatformTrackMatchAsync(track, MusicSource.Netease);
+                    if (counterpart != null) { changed |= await _api.ToggleLikeSongAsync(counterpart.Id, false); _likedSongIds.Remove(counterpart.Id); }
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(track.LXSourceId)) changed = await SetLxTrackFavoriteAsync(track, false);
+        }
+        catch (Exception ex) { DiagnosticLogger.Info("PersonalFavorites", $"Favorite removal failed: {ex.GetType().Name}"); }
+        if (!changed) { ShowToast("未找到可靠的双平台匹配或取消收藏失败"); return; }
+        _ = LoadQQLibraryAsync(quiet: true);
+        await RefreshPersonalFavoritesAsync();
+    }
+
+    private async void WorkspacePlay_Click(object sender, RoutedEventArgs e)
+    {
+        if (WorkspaceList.SelectedItem is not PersonalFavorite favorite) { ShowToast("请先选择一首歌曲"); return; }
+        var track = favorite.Track;
+        _player.SetQueueAndSelect([track], track);
+        await PlayTrackAsync(track);
+    }
+
     private async Task FetchMoreRoamTracksIfNeededAsync()
     {
         if (!_isRoamingMode || _isFetchingRoamBatch || _player.RemainingCount > 2)
@@ -3864,7 +3955,12 @@ public partial class MainWindow : Window
     private bool IsTrackLiked(TrackItem track)
     {
         if (!string.IsNullOrWhiteSpace(track.LXSourceId))
+        {
+            if (track.LXSourceId == "wy" && long.TryParse(track.LXTrackId, out var wyId) && _likedSongIds.Contains(wyId)) return true;
+            if (track.LXSourceId == "tx" && _qqLikedExternalIds.Contains(track.ExternalId)) return true;
+            if (_personalFavorites.Any(f => PlaybackFallbackService.IsConfidentSameTrack(track, f.Track))) return true;
             return _favoriteSyncMap.TryGetValue(track.CatalogTrackKey, out var sync) && (sync.NeteaseLiked || sync.QqLiked);
+        }
         return track.Source == MusicSource.QQ
             ? _qqLikedExternalIds.Contains(track.ExternalId)
             : _likedSongIds.Contains(track.Id);
@@ -4630,23 +4726,30 @@ public partial class MainWindow : Window
                     DiagnosticLogger.Info("Playback", "QQ 官方出链失败，按设置转音源脚本");
                 }
             }
-            var local = await ResolveLxScriptAsync(track, quality, ct);
-            if (!string.IsNullOrWhiteSpace(local.Url) || !_settings.AutoSwitchPlatform) return local;
-            var platforms = new[] { track.LXSourceId }.Concat(_settings.PlaybackPlatformOrder).Distinct().ToArray();
-            foreach (var platform in platforms.Skip(1))
+            var strategy = _settings.PlaybackSwitchStrategy;
+            var requested = quality switch { AudioQuality.Standard => "128k", AudioQuality.ExHigh => "320k", AudioQuality.Lossless => "flac", _ => "flac24bit" };
+            var scripts = _lxScripts.Scripts.Where(s => s.Metadata.Enabled).OrderBy(s => s.Metadata.Order).ToArray();
+            var orderedPlatforms = new[] { track.LXSourceId }.Concat(_settings.PlaybackPlatformOrder).Distinct(StringComparer.Ordinal).ToArray();
+            var resolved = await _lxPlayback.ResolveStrategyAsync(track, requested, strategy, orderedPlatforms,
+                _settings.AutoSwitchSource, _settings.AutoSwitchPlatform,
+                async (platform, _, token) =>
+                {
+                    var (found, _) = await _catalogSearch.SearchAsync(platform, $"{track.Name} {track.Artists}", 10, token);
+                    return found.FirstOrDefault(candidate => PlaybackFallbackService.IsConfidentSameTrack(track, candidate));
+                }, ct);
+            var hit = resolved.Attempts.LastOrDefault(a => a.Url != null);
+            _actualLxScriptName = hit?.ScriptName;
+            _actualLxScriptId = scripts.FirstOrDefault(s => s.Metadata.Name == hit?.ScriptName)?.Metadata.Id;
+            var actualQuality = resolved.ActualQuality switch { "128k" => AudioQuality.Standard, "320k" => AudioQuality.ExHigh, "flac" => AudioQuality.Lossless, "flac24bit" => AudioQuality.HiRes, _ => (AudioQuality?)null };
+            if (resolved.ResolvedTrack != null && resolved.ResolvedTrack.LXSourceId != track.LXSourceId)
             {
-                ct.ThrowIfCancellationRequested();
-                var (found, _) = await _catalogSearch.SearchAsync(platform, $"{track.Name} {track.Artists}", 10, ct);
-                var match = found.FirstOrDefault(candidate => SameTrack(track, candidate));
-                if (match == null) continue;
-                var switched = await ResolveLxScriptAsync(match, quality, ct);
-                if (string.IsNullOrWhiteSpace(switched.Url)) continue;
-                _actualResolvedTrack = match;
-                _actualLxPlatform = platform;
-                ShowToast($"已切换到 {CatalogSearchService.DisplayName(platform)} 平台");
-                return switched;
+                _actualResolvedTrack = resolved.ResolvedTrack;
+                _actualLxPlatform = resolved.ResolvedTrack.LXSourceId;
+                ShowToast($"已切换到 {CatalogSearchService.DisplayName(_actualLxPlatform)} 平台");
             }
-            return local;
+            var strategyError = resolved.Error;
+            if (strategyError != null && resolved.Attempts.Count > 0) strategyError += "：" + string.Join("；", resolved.Attempts.Select(a => $"{a.ScriptName} {a.Error}"));
+            return (resolved.Url, actualQuality, strategyError);
         }
 
         // Legacy tracks restored from old startup queue only. New searches and playback use LX catalog.
@@ -4664,9 +4767,7 @@ public partial class MainWindow : Window
     private string? _actualLxPlatform;
     private static bool SameTrack(TrackItem a, TrackItem b)
     {
-        static string N(string s) => string.Concat(s.Where(char.IsLetterOrDigit)).ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(a.Name) || string.IsNullOrWhiteSpace(a.Artists) || N(a.Name) != N(b.Name) || N(a.Artists) != N(b.Artists)) return false;
-        return a.DurationMs <= 0 || b.DurationMs <= 0 || Math.Abs(a.DurationMs - b.DurationMs) <= 5000;
+        return PlaybackFallbackService.IsConfidentSameTrack(a, b);
     }
 
     private async Task<(string? Url, AudioQuality? ActualQuality, string? Error)> ResolveLxScriptAsync(TrackItem track, AudioQuality quality, CancellationToken ct)
@@ -4783,6 +4884,21 @@ public partial class MainWindow : Window
             if (ct.IsCancellationRequested)
                 return;
 
+            for (int retry = 0; !string.IsNullOrWhiteSpace(url) && retry < 3; retry++)
+            {
+                if (PlaybackFallbackService.IsTrialUrl(url))
+                {
+                    url = null;
+                    sourceError = "该音源只返回试听片段";
+                }
+                else break;
+                if (retry < 2)
+                {
+                    var retried = await ResolvePlayUrlAsync(track, targetQuality, ct);
+                    url = retried.Url; actualQuality = retried.ActualQuality; sourceError = retried.Error;
+                }
+            }
+
             if (string.IsNullOrEmpty(url))
             {
                 ShowToast(sourceError ?? $"《{track.Name}》暂无可用播放地址（可能需要 VIP 或版权受限）");
@@ -4850,6 +4966,7 @@ public partial class MainWindow : Window
 
                 var quality = GetPreferredQuality(candidate.Source);
                 var (url, actualQ, _) = await ResolvePlayUrlAsync(candidate, quality, cts.Token);
+                if (PlaybackFallbackService.IsTrialUrl(url)) continue;
                 if (!string.IsNullOrEmpty(url))
                 {
                     _prefetchedUrl = (candidate.Id, quality, url, actualQ, DateTime.UtcNow);
@@ -4875,7 +4992,7 @@ public partial class MainWindow : Window
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
             var (url, actualQ, _) = await ResolvePlayUrlAsync(next, quality, cts.Token);
-            if (string.IsNullOrEmpty(url))
+            if (string.IsNullOrEmpty(url) || PlaybackFallbackService.IsTrialUrl(url))
                 return;
 
             _prefetchedUrl = (next.Id, quality, url, actualQ, DateTime.UtcNow);
@@ -5429,8 +5546,19 @@ public partial class MainWindow : Window
     }
 
     private DateTime _lastPositionSaveUtc = DateTime.MinValue;
+    private long _trialCheckTrackId;
+    private bool _trialRetrying;
     private void OnPositionUpdated(TimeSpan pos, TimeSpan dur)
     {
+        if (_player.CurrentTrack is TrackItem active && active.DurationMs > 90000
+            && _player.DecodedStreamDuration > TimeSpan.Zero
+            && PlaybackFallbackService.IsTrialDuration(_player.DecodedStreamDuration.TotalSeconds, active.DurationMs)
+            && _trialCheckTrackId != active.Id && !_trialRetrying)
+        {
+            _trialCheckTrackId = active.Id;
+            _trialRetrying = true;
+            _ = RetryTrialPlaybackAsync(active);
+        }
         if (_player.CurrentTrack is TrackItem playingTrack && pos.TotalSeconds > 3
             && DateTime.UtcNow - _lastPositionSaveUtc > TimeSpan.FromSeconds(5))
         {
@@ -5481,6 +5609,27 @@ public partial class MainWindow : Window
         {
             UpdateDesktopLyricPosition(pos);
         }
+    }
+
+    private async Task RetryTrialPlaybackAsync(TrackItem track)
+    {
+        try
+        {
+            _player.StopImmediatelyForSwitch();
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                var ct = _playTrackCts?.Token ?? CancellationToken.None;
+                var (url, quality, _) = await ResolvePlayUrlAsync(track, GetPreferredQuality(track.Source), ct);
+                if (string.IsNullOrWhiteSpace(url) || PlaybackFallbackService.IsTrialUrl(url)) continue;
+                if (_player.CurrentTrack?.Id != track.Id) return;
+                _actualTrackQuality = quality; _actualQualityTrackId = track.Id;
+                _player.PlayUrl(track, url, isLocalFile: false);
+                return;
+            }
+            ShowToast("該音源只返回试听片段");
+        }
+        catch (OperationCanceledException) { }
+        finally { _trialRetrying = false; }
     }
 
     private void UpdateProgressBarVisuals(double ratio)
