@@ -1,3 +1,4 @@
+using System.IO;
 using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
@@ -45,5 +46,30 @@ public sealed class ReleaseUpdateService
                 .FirstOrDefault(url => url is not null && url.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
         }
         return new ReleaseUpdateInfo(CurrentVersion, tag.TrimStart('v', 'V'), download, releaseUrl);
+    }
+
+    public async Task<string> DownloadInstallerAsync(ReleaseUpdateInfo info, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(info.DownloadUrl))
+            throw new InvalidOperationException("该版本没有可下载的安装包");
+        var path = Path.Combine(Path.GetTempPath(), $"PureTune-Setup-{info.LatestVersion}.exe");
+        using var request = new HttpRequestMessage(HttpMethod.Get, info.DownloadUrl);
+        request.Headers.UserAgent.ParseAdd("PureTune-UpdateCheck/1.0");
+        using var downloadClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        using var response = await downloadClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var total = response.Content.Headers.ContentLength ?? 0;
+        await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
+        await using var target = File.Create(path);
+        var buffer = new byte[81920];
+        long done = 0;
+        int read;
+        while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
+        {
+            await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+            done += read;
+            if (total > 0) progress?.Report(done * 100.0 / total);
+        }
+        return path;
     }
 }

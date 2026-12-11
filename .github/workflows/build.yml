@@ -27,7 +27,14 @@ jobs:
       - name: Publish app
         if: github.event_name != 'pull_request'
         shell: pwsh
-        run: dotnet publish CloudLitePlayer/CloudLitePlayer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:EnableWindowsTargeting=true -o package/app
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          $tag = $env:RELEASE_TAG
+          if (-not $tag -and $env:GITHUB_REF -match '^refs/tags/(v.+)$') { $tag = $Matches[1] }
+          $verArg = @()
+          if ($tag -match '^v(\d+\.\d+\.\d+)$') { $verArg = @("-p:Version=$($Matches[1])") }
+          dotnet publish CloudLitePlayer/CloudLitePlayer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:EnableWindowsTargeting=true @verArg -o package/app
       - name: Install NSIS
         if: github.event_name != 'pull_request'
         shell: pwsh

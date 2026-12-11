@@ -7250,9 +7250,18 @@ public partial class MainWindow : Window
                 return;
             }
             UpdateStatusText.Text = $"发现最新版 v{info.LatestVersion}（当前 v{info.CurrentVersion}）";
-            var target = info.DownloadUrl ?? info.ReleaseUrl;
-            if (MessageBox.Show(this, $"发现 PureTune v{info.LatestVersion}，是否打开下载页面？", "发现更新", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
-                Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+            if (string.IsNullOrWhiteSpace(info.DownloadUrl))
+            {
+                if (MessageBox.Show(this, $"发现 PureTune v{info.LatestVersion}，是否打开下载页面？", "发现更新", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+                    Process.Start(new ProcessStartInfo(info.ReleaseUrl) { UseShellExecute = true });
+                return;
+            }
+            if (MessageBox.Show(this, $"发现 PureTune v{info.LatestVersion}，是否下载并覆盖更新？\n更新时应用会自动关闭，完成后重新打开。", "发现更新", MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes)
+                return;
+            var progress = new Progress<double>(pct => UpdateStatusText.Text = $"正在下载 v{info.LatestVersion}… {pct:0}%");
+            var installer = await _releaseUpdates.DownloadInstallerAsync(info, progress);
+            UpdateStatusText.Text = "下载完成，正在启动覆盖更新…";
+            Process.Start(new ProcessStartInfo(installer) { UseShellExecute = true });
         }
         catch (Exception ex)
         {
