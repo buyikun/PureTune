@@ -159,6 +159,8 @@ public class TrackItem : INotifyPropertyChanged
             : $"wy:{Id}";
     /// <summary>源站自己的标识（QQ 音乐是 songmid），网易云曲目留空。</summary>
     public string ExternalId { get; set; } = string.Empty;
+    /// <summary>QQ musicSdk numeric song id (item.id), distinct from the song mid.</summary>
+    public long ExternalSongId { get; set; }
     /// <summary>QQ 音乐音频文件标识（file.media_mid，常与 songmid 不同，取直链必须用它）；网易云曲目留空。</summary>
     public string MediaMid { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;

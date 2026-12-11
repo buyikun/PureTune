@@ -1870,6 +1870,7 @@ public sealed class QQMusicApiClient : IDisposable
             Id = songId > 0 ? -songId : -Math.Abs(StableHash(mid)),
             Source = MusicSource.QQ,
             ExternalId = mid,
+            ExternalSongId = songId,
             MediaMid = mediaMid,
             Name = GetString(song, "name"),
             Artists = string.Join(" / ", artists),

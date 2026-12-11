@@ -1,19 +1,33 @@
 <Application x:Class="CloudLitePlayer.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sys="clr-namespace:System;assembly=mscorlib">
     <Application.Resources>
         <ResourceDictionary>
-            <!-- Color Palette (Refined Apple Music / Obsidian Glass Dark) -->
-            <Color x:Key="BgWindowColor">#09090D</Color>
-            <Color x:Key="BgSidebarColor">#0E0E13</Color>
-            <Color x:Key="BgCardColor">#15151C</Color>
-            <Color x:Key="BgHoverColor">#1E1E28</Color>
-            <Color x:Key="AccentColor">#FF375F</Color>
-            <Color x:Key="AccentHoverColor">#FF5275</Color>
-            <Color x:Key="TextPrimaryColor">#F5F5F7</Color>
-            <Color x:Key="TextSecondaryColor">#A1A1AA</Color>
-            <Color x:Key="TextMutedColor">#666672</Color>
+            <!-- Shared forest / cream palette from docs/design-system.md -->
+            <Color x:Key="BgWindowColor">#182216</Color>
+            <Color x:Key="BgSidebarColor">#202923</Color>
+            <Color x:Key="BgCardColor">#263629</Color>
+            <Color x:Key="BgHoverColor">#354732</Color>
+            <Color x:Key="AccentColor">#7ADFD2</Color>
+            <Color x:Key="AccentHoverColor">#66DDE5</Color>
+            <Color x:Key="TextPrimaryColor">#F8FAF2</Color>
+            <Color x:Key="TextSecondaryColor">#AAB6A3</Color>
+            <Color x:Key="TextMutedColor">#7F8C78</Color>
             <Color x:Key="BorderSubtleColor">#18FFFFFF</Color>
+            <!-- Shared cross-platform semantic tokens (see docs/design-system.md) -->
+            <sys:Double x:Key="Space1">4</sys:Double>
+            <sys:Double x:Key="Space2">8</sys:Double>
+            <sys:Double x:Key="Space3">12</sys:Double>
+            <sys:Double x:Key="Space4">16</sys:Double>
+            <sys:Double x:Key="Space5">20</sys:Double>
+            <sys:Double x:Key="Space6">24</sys:Double>
+            <CornerRadius x:Key="RadiusSm">8</CornerRadius>
+            <CornerRadius x:Key="RadiusMd">12</CornerRadius>
+            <CornerRadius x:Key="RadiusLg">18</CornerRadius>
+            <CornerRadius x:Key="RadiusXl">22</CornerRadius>
+            <Duration x:Key="MotionFast">0:0:0.12</Duration>
+            <Duration x:Key="MotionStandard">0:0:0.26</Duration>
 
             <SolidColorBrush x:Key="BgWindowBrush" Color="{StaticResource BgWindowColor}"/>
             <SolidColorBrush x:Key="BgSidebarBrush" Color="{StaticResource BgSidebarColor}"/>
@@ -27,16 +41,16 @@
             <SolidColorBrush x:Key="BorderSubtleBrush" Color="{StaticResource BorderSubtleColor}"/>
 
             <!-- Dynamic Light / Dark Theme Tokens (Updated live across all 6 designer palettes) -->
-            <SolidColorBrush x:Key="ThemeAccentBrush" Color="#FA2D48"/>
-            <SolidColorBrush x:Key="ThemeAccentSoftBrush" Color="#1AFA2D48"/>
-            <SolidColorBrush x:Key="ThemeSettingsBgBrush" Color="#FCFFFFFF"/>
-            <SolidColorBrush x:Key="ThemeSettingsCardBrush" Color="#F5F5F7"/>
-            <SolidColorBrush x:Key="ThemeTextPrimary" Color="#F5F5F7"/>
-            <SolidColorBrush x:Key="ThemeTextSecondary" Color="#A0A0AE"/>
-            <SolidColorBrush x:Key="ThemeIconFill" Color="#E6E6EE"/>
-            <SolidColorBrush x:Key="ThemeSurfaceBrush" Color="#14FFFFFF"/>
-            <SolidColorBrush x:Key="ThemeBorderBrush" Color="#1CFFFFFF"/>
-            <SolidColorBrush x:Key="ThemeHoverBrush" Color="#1CFFFFFF"/>
+            <SolidColorBrush x:Key="ThemeAccentBrush" Color="#7ADFD2"/>
+            <SolidColorBrush x:Key="ThemeAccentSoftBrush" Color="#247ADFD2"/>
+            <SolidColorBrush x:Key="ThemeSettingsBgBrush" Color="#FC182216"/>
+            <SolidColorBrush x:Key="ThemeSettingsCardBrush" Color="#FF202923"/>
+            <SolidColorBrush x:Key="ThemeTextPrimary" Color="#F8FAF2"/>
+            <SolidColorBrush x:Key="ThemeTextSecondary" Color="#AAB6A3"/>
+            <SolidColorBrush x:Key="ThemeIconFill" Color="#E6EDE0"/>
+            <SolidColorBrush x:Key="ThemeSurfaceBrush" Color="#FF202923"/>
+            <SolidColorBrush x:Key="ThemeBorderBrush" Color="#335F7359"/>
+            <SolidColorBrush x:Key="ThemeHoverBrush" Color="#FF354732"/>
             <SolidColorBrush x:Key="ThemeTrackBgBrush" Color="#2CFFFFFF"/>
             <SolidColorBrush x:Key="ThemeTrackFillBrush" Color="#F0F0F5"/>
             <!-- 滚动条：轨道极淡、滑块足够亮，浅色主题下会换成黑色系（见 ApplyShellTextContrast） -->

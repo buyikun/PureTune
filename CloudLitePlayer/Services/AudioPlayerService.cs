@@ -47,6 +47,8 @@ public class AudioPlayerService : IDisposable
         }
     }
 
+    public void SetEqualizerBand(int band, double gainDb) => _engine.SetEqualizerBand(band, gainDb);
+
     public bool IsMuted
     {
         get => _engine.IsMuted;

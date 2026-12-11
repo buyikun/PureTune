@@ -25,6 +25,10 @@ public class AppSettings
     public string NeteasePlaybackMode { get; set; } = "Script";
     public string QQPlaybackMode { get; set; } = "Script";
     public bool ReportPlaybackToSource { get; set; } = true;
+    public double[] EqualizerBands { get; set; } = [0, 0, 0, 0, 0];
+    public string PrivateLibraryEndpoint { get; set; } = "";
+    public string PrivateLibraryUsername { get; set; } = "";
+    public string PrivateLibraryPasswordProtected { get; set; } = "";
 
     // 桌面顶层歌词设置（特调版默认最小化自动开启；标准版默认关闭）
     public bool? DesktopLyricsOnMinimize { get; set; }

@@ -72,6 +72,7 @@ public partial class MainWindow : Window
     private readonly CatalogSearchService _catalogSearch;
     private readonly LxScriptStore _lxScripts = new();
     private readonly LxPlaybackService _lxPlayback;
+    private readonly LibraryWorkspaceService _library = new();
     private readonly Dictionary<string, FavoriteSyncRecord> _favoriteSyncMap =
         FavoriteSyncMapService.Load().Where(record => !string.IsNullOrWhiteSpace(record.TrackKey))
             .GroupBy(record => record.TrackKey, StringComparer.Ordinal)
@@ -241,6 +242,7 @@ public partial class MainWindow : Window
         ArtistTopSongsGrid.ItemsSource = _artistTopSongs9;
         ArtistAlbumsGrid.ItemsSource = _artistAlbums;
         TracksListBox.ItemsSource = _currentTracks;
+        WorkspaceList.ItemsSource = _library.LocalTracks;
         LyricsItemsControl.ItemsSource = null;
 
         ApplyAntiBandingDither();
@@ -321,12 +323,16 @@ public partial class MainWindow : Window
         PreviewKeyDown += Window_PreviewKeyDown;
 
         LoadAndApplySettings();
+        UpdateHomeLibrarySummary();
     }
 
     private void LoadAndApplySettings()
     {
         _initializingSettings = true;
         _settings = AppSettingsService.Load();
+        _settings.EqualizerBands ??= [0, 0, 0, 0, 0];
+        if (_settings.EqualizerBands.Length < 5) _settings.EqualizerBands = _settings.EqualizerBands.Concat(Enumerable.Repeat(0d, 5 - _settings.EqualizerBands.Length)).ToArray();
+        for (int band = 0; band < 5; band++) _player.SetEqualizerBand(band, _settings.EqualizerBands[band]);
         bool migratedSettings = false;
         if (!_settings.FavoriteSyncConfigured)
         {
@@ -366,6 +372,255 @@ public partial class MainWindow : Window
         UpdateFadePresetVisuals();
         UpdateFpsPresetVisuals();
         _initializingSettings = false;
+    }
+
+    private void ShowWorkspace(string title, string subtitle, params (string Label, RoutedEventHandler Handler)[] actions)
+    {
+        WorkspaceTitle.Text = title;
+        WorkspaceSubtitle.Text = subtitle;
+        WorkspaceActions.Children.Clear();
+        foreach (var (label, handler) in actions)
+        {
+            var button = new Button { Content = label, Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(15, 8, 15, 8),
+                Background = (System.Windows.Media.Brush)FindResource("ThemeAccentBrush"), Foreground = Brushes.Black, BorderThickness = new Thickness(0), Cursor = Cursors.Hand };
+            button.Click += handler; WorkspaceActions.Children.Add(button);
+        }
+        TrackHeaderPanel.Visibility = Visibility.Collapsed;
+        TrackListView.Visibility = Visibility.Collapsed;
+        DiscoverView.Visibility = Visibility.Collapsed;
+        WorkspacePanel.Visibility = Visibility.Visible;
+    }
+
+    private void HideWorkspace() => WorkspacePanel.Visibility = Visibility.Collapsed;
+
+    private void NavLocalLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        WorkspaceList.ItemsSource = _library.LocalTracks;
+        WorkspaceList.DisplayMemberPath = nameof(LocalAudioEntry.Display);
+        ShowWorkspace("本地曲库", $"已索引 {_library.LocalTracks.Count} 首 · 文件仍保留在原位置。",
+            ("扫描音乐文件夹", ScanLocalLibrary_Click), ("添加音频文件", AddLocalFiles_Click), ("仅移除索引", RemoveLocalEntry_Click));
+    }
+
+    private void NavDownloads_Click(object sender, RoutedEventArgs e)
+    {
+        WorkspaceList.ItemsSource = _library.Downloads; WorkspaceList.DisplayMemberPath = nameof(DownloadEntry.Display);
+        ShowWorkspace("下载管理", $"下载文件保存在本机 PureTune/Downloads，共 {_library.Downloads.Count} 首。",
+            ("暂停/继续", ToggleDownload_Click), ("失败重试", RetryDownload_Click), ("删除下载", DeleteDownload_Click), ("播放选中", PlayDownloaded_Click));
+    }
+
+    private void NavImportPlaylist_Click(object sender, RoutedEventArgs e)
+    {
+        WorkspaceList.ItemsSource = LibraryWorkspaceService.LoadImportedPlaylists(); WorkspaceList.DisplayMemberPath = nameof(SavedPlaylistEntry.Display);
+        ShowWorkspace("导入歌单", "导入的歌单保存在本机，可随时打开；网易云 / QQ 曲目仍使用原目录来源标识。",
+            ("从链接导入", ImportPlaylist_Click), ("打开所选歌单", OpenImportedPlaylist_Click));
+    }
+
+    private void NavLyrics_Click(object sender, RoutedEventArgs e)
+    {
+        if (_player.CurrentTrack == null) { ShowToast("请先播放一首歌曲"); return; }
+        OpenLyricsView_Click(sender, e);
+    }
+
+    private void NavEffects_Click(object sender, RoutedEventArgs e)
+    {
+        WorkspaceList.ItemsSource = null; WorkspaceList.DisplayMemberPath = null; WorkspaceList.Items.Clear();
+        ShowWorkspace("音效", "五段参数均衡器 · 实时作用于 BASS 主混音 · ±12 dB", ("恢复默认", (_, _) =>
+        {
+            _settings.EqualizerBands = [0, 0, 0, 0, 0];
+            for (int i = 0; i < 5; i++) _player.SetEqualizerBand(i, 0);
+            RenderEqualizerControls(); AppSettingsService.Save(_settings);
+        }));
+        RenderEqualizerControls();
+    }
+
+    private void RenderEqualizerControls()
+    {
+        WorkspaceList.Items.Clear();
+        string[] labels = ["低频 80 Hz", "低中频 250 Hz", "中频 1 kHz", "高中频 4 kHz", "高频 12 kHz"];
+        for (int i = 0; i < labels.Length; i++)
+        {
+            int band = i;
+            var panel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 9, 12, 9), VerticalAlignment = VerticalAlignment.Center };
+            panel.Children.Add(new TextBlock { Text = labels[i], Width = 128, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("ThemeTextPrimary") });
+            var slider = new Slider { Minimum = -12, Maximum = 12, Width = 300, TickFrequency = 1, Value = _settings.EqualizerBands.ElementAtOrDefault(i) };
+            var value = new TextBlock { Width = 54, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("ThemeTextSecondary"), Text = $"{slider.Value:+0.0;-0.0;0.0} dB" };
+            slider.ValueChanged += (_, e) => { _player.SetEqualizerBand(band, e.NewValue); value.Text = $"{e.NewValue:+0.0;-0.0;0.0} dB"; _settings.EqualizerBands[band] = e.NewValue; AppSettingsService.Save(_settings); };
+            panel.Children.Add(slider); panel.Children.Add(value); WorkspaceList.Items.Add(panel);
+        }
+        WorkspaceList.Items.Add("拖动滑杆后立即生效；tx/QQ 曲目与其他来源共用同一输出均衡器。");
+    }
+
+    private void NavPrivateLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        WorkspaceList.ItemsSource = _library.ImportedPlaylists; WorkspaceList.DisplayMemberPath = nameof(SavedPlaylistEntry.Display);
+        ShowWorkspace("私人曲库", "连接你自己的 WebDAV 文件空间，同步导入歌单索引；凭证仅保存在本机 DPAPI。",
+            ("连接设置", ConfigurePrivateLibrary_Click), ("同步远端", SyncPrivateLibrary_Click), ("扫描本地曲库", ScanLocalLibrary_Click));
+    }
+
+    private void ConfigurePrivateLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        var endpoint = new System.Windows.Controls.TextBox { Text = _settings.PrivateLibraryEndpoint, Width = 440, Margin = new Thickness(0, 8, 0, 6), Padding = new Thickness(8) };
+        var user = new System.Windows.Controls.TextBox { Text = _settings.PrivateLibraryUsername, Width = 440, Margin = new Thickness(0, 0, 0, 6), Padding = new Thickness(8) };
+        var password = new System.Windows.Controls.PasswordBox { Width = 440, Padding = new Thickness(8) };
+        var stack = new StackPanel { Margin = new Thickness(20) };
+        foreach (var (label, control) in new (string, UIElement)[] { ("WebDAV 地址（账号根目录）", endpoint), ("用户名", user), ("密码 / 应用密码", password) }) { stack.Children.Add(new TextBlock { Text = label, Foreground = (Brush)FindResource("ThemeTextSecondary") }); stack.Children.Add(control); }
+        var dialog = new Window { Title = "私人曲库连接", Owner = this, Content = stack, SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = (Brush)FindResource("BgWindowBrush") };
+        var save = new Button { Content = "保存连接", IsDefault = true, HorizontalAlignment = HorizontalAlignment.Right, Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 8, 0, 0) };
+        save.Click += (_, _) => dialog.DialogResult = true; stack.Children.Add(save);
+        if (dialog.ShowDialog() != true) return;
+        if (!Uri.TryCreate(endpoint.Text.Trim(), UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)) { ShowToast("请输入有效的 HTTP(S) WebDAV 地址"); return; }
+        _settings.PrivateLibraryEndpoint = uri.ToString().TrimEnd('/'); _settings.PrivateLibraryUsername = user.Text.Trim();
+        if (!string.IsNullOrEmpty(password.Password)) _settings.PrivateLibraryPasswordProtected = LocalSecretProtector.Protect(password.Password);
+        AppSettingsService.Save(_settings); ShowToast("私人曲库连接信息已安全保存");
+    }
+
+    private async void SyncPrivateLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        if (!Uri.TryCreate(_settings.PrivateLibraryEndpoint, UriKind.Absolute, out var uri)) { ConfigurePrivateLibrary_Click(sender, e); return; }
+        try
+        {
+            var secret = LocalSecretProtector.UnprotectOrLegacy(_settings.PrivateLibraryPasswordProtected);
+            await _library.SyncWebDavAsync(uri, _settings.PrivateLibraryUsername, secret);
+            NavPrivateLibrary_Click(sender, e); ShowToast("私人曲库索引同步完成");
+        }
+        catch (Exception ex) { ShowToast($"远端同步失败：{ex.Message}"); }
+    }
+
+    private void UpdateHomeLibrarySummary()
+    {
+        if (HomeLibrarySummaryText != null) HomeLibrarySummaryText.Text = $"本地索引 {_library.LocalTracks.Count} 首 · 下载 {_library.Downloads.Count} 首 · 曲库和管理入口已就绪";
+    }
+
+    private void ScanLocalLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog { Title = "选择要扫描的音乐文件夹", Multiselect = false };
+        if (dialog.ShowDialog(this) != true) return;
+        var count = _library.Scan([dialog.FolderName]); NavLocalLibrary_Click(sender, e); UpdateHomeLibrarySummary(); ShowToast($"扫描完成，新增 {count} 首");
+    }
+
+    private void AddLocalFiles_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Filter = "音频文件|*.mp3;*.flac;*.wav;*.m4a;*.aac;*.ogg;*.opus;*.wma", Multiselect = true };
+        if (dialog.ShowDialog() != true) return;
+        foreach (var file in dialog.FileNames) _library.AddLocalFile(file);
+        NavLocalLibrary_Click(sender, e); UpdateHomeLibrarySummary();
+    }
+
+    private void RemoveLocalEntry_Click(object sender, RoutedEventArgs e)
+    {
+        if (WorkspaceList.SelectedItem is not LocalAudioEntry item) { ShowToast("请选择本地曲目"); return; }
+        _library.RemoveLocal(item, deleteFile: false); NavLocalLibrary_Click(sender, e); UpdateHomeLibrarySummary();
+    }
+
+    private async void ImportPlaylist_Click(object sender, RoutedEventArgs e)
+    {
+        var input = new System.Windows.Controls.TextBox { Text = Clipboard.ContainsText() ? Clipboard.GetText() : "", Margin = new Thickness(0, 12, 0, 12), MinWidth = 420, Padding = new Thickness(9) };
+        var promptContent = new StackPanel { Margin = new Thickness(22) };
+        promptContent.Children.Add(new TextBlock { Text = "粘贴分享链接、含链接的分享口令，或输入歌单 ID", Foreground = (Brush)FindResource("ThemeTextPrimary") });
+        promptContent.Children.Add(input);
+        var prompt = new Window { Title = "导入歌单", Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, Background = (Brush)FindResource("BgWindowBrush"), Content = promptContent };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var cancel = new Button { Content = "取消", Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 0, 8, 0) };
+        var import = new Button { Content = "读取并预览", Padding = new Thickness(14, 7, 14, 7), IsDefault = true };
+        cancel.Click += (_, _) => prompt.DialogResult = false; import.Click += (_, _) => prompt.DialogResult = true;
+        buttons.Children.Add(cancel); buttons.Children.Add(import); promptContent.Children.Add(buttons);
+        if (prompt.ShowDialog() != true) return;
+        var data = input.Text;
+        var parsed = LibraryWorkspaceService.ParsePlaylistReference(data);
+        if (parsed == null) { MessageBox.Show("未能从口令中提取网易云或 QQ 歌单链接/ID；请粘贴完整分享文本。", "无法解析", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        try
+        {
+            var tracks = parsed.Value.Platform == "QQ 音乐"
+                ? await _qq.GetPlaylistSongsAsync(parsed.Value.Id)
+                : await _api.GetPlaylistTracksAsync(long.Parse(parsed.Value.Id));
+            if (tracks.Count == 0) { MessageBox.Show("歌单没有可导入曲目，或服务暂时无法访问。", "导入歌单", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+            WorkspaceList.ItemsSource = tracks; WorkspaceList.DisplayMemberPath = nameof(TrackItem.Name);
+            WorkspaceSubtitle.Text = $"预览：{parsed.Value.Platform} · {tracks.Count} 首 · 按来源稳定 ID 去重";
+            if (MessageBox.Show($"已读取 {tracks.Count} 首。保存为本地歌单？", "确认导入", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+            {
+                var name = $"导入歌单 {DateTime.Now:yyyyMMdd-HHmm}"; LibraryWorkspaceService.SaveImportedPlaylist(name, tracks);
+                ShowToast($"已导入 {tracks.Count} 首到“{name}”"); NavImportPlaylist_Click(sender, e);
+            }
+        }
+        catch (Exception ex) { MessageBox.Show($"歌单读取失败：{ex.Message}", "导入失败", MessageBoxButton.OK, MessageBoxImage.Error); }
+    }
+
+    private void OpenImportedPlaylist_Click(object sender, RoutedEventArgs e)
+    {
+        if (WorkspaceList.SelectedItem is not SavedPlaylistEntry playlist) { ShowToast("请选择已导入歌单"); return; }
+        WorkspaceList.ItemsSource = playlist.Tracks; WorkspaceList.DisplayMemberPath = nameof(TrackItem.Name);
+        WorkspaceSubtitle.Text = $"{playlist.Name} · {playlist.Tracks.Count} 首 · 双击曲目播放";
+    }
+
+    private async void DownloadCurrentTrack_Click(object sender, RoutedEventArgs e)
+    {
+        if (_player.CurrentTrack is not TrackItem track) { ShowToast("当前没有正在播放的歌曲"); return; }
+        try
+        {
+            var (url, _, error) = await ResolvePlayUrlAsync(track, GetPreferredQuality(track.Source), CancellationToken.None);
+            if (string.IsNullOrWhiteSpace(url)) { ShowToast(error ?? "当前音源未能解析下载地址"); return; }
+            var entry = new DownloadEntry { TrackName = track.Name, Artist = track.Artists, Source = track.SourceName, LXSourceId = track.LXSourceId, LXTrackId = track.LXTrackId, ExternalId = track.ExternalId, ExternalSongId = track.ExternalSongId, MediaMid = track.MediaMid, ExternalAlbumId = track.ExternalAlbumId, TrackId = track.Id, DurationMs = track.DurationMs, Url = url };
+            var progress = new Progress<long>(bytes => entry.Bytes = bytes);
+            var result = await _library.StartDownloadAsync(track, url, entry, progress);
+            ShowToast($"已下载：{result.TrackName}"); NavDownloads_Click(sender, e); UpdateHomeLibrarySummary();
+        }
+        catch (Exception ex) { MessageBox.Show($"下载失败：{ex.Message}", "下载管理", MessageBoxButton.OK, MessageBoxImage.Error); }
+    }
+
+    private async void RetryDownload_Click(object sender, RoutedEventArgs e)
+    {
+        if (WorkspaceList.SelectedItem is not DownloadEntry entry) { ShowToast("请选择下载任务"); return; }
+        try { entry.State = "下载中"; _library.UpsertDownload(entry); var track = TrackFromDownload(entry); var (url, _, error) = await ResolvePlayUrlAsync(track, GetPreferredQuality(track.Source), CancellationToken.None); if (string.IsNullOrWhiteSpace(url)) throw new InvalidOperationException(error ?? "无法重新解析下载地址"); entry.Url = url; await _library.StartDownloadAsync(track, url, entry, new Progress<long>(bytes => entry.Bytes = bytes)); NavDownloads_Click(sender, e); ShowToast("下载完成"); }
+        catch (OperationCanceledException) { NavDownloads_Click(sender, e); }
+        catch (Exception ex) { entry.State = "失败"; _library.UpsertDownload(entry); ShowToast($"重试失败：{ex.Message}"); }
+    }
+
+    private static TrackItem TrackFromDownload(DownloadEntry entry) => new() { Id = entry.TrackId, Name = entry.TrackName, Artists = entry.Artist, LXSourceId = entry.LXSourceId, LXTrackId = entry.LXTrackId, ExternalId = entry.ExternalId, ExternalSongId = entry.ExternalSongId, MediaMid = entry.MediaMid, ExternalAlbumId = entry.ExternalAlbumId, DurationMs = entry.DurationMs, Source = entry.LXSourceId == "tx" ? MusicSource.QQ : MusicSource.Netease };
+
+    private void ToggleDownload_Click(object sender, RoutedEventArgs e)
+    {
+        if (WorkspaceList.SelectedItem is not DownloadEntry entry) { ShowToast("请选择下载任务"); return; }
+        if (entry.State == "下载中") { if (_library.PauseDownload(entry)) ShowToast("正在暂停并保留已下载内容…"); else ShowToast("任务当前不在运行"); }
+        else _ = RetryDownloadTaskAsync(entry);
+    }
+
+    private async Task RetryDownloadTaskAsync(DownloadEntry entry)
+    {
+        try { entry.State = "下载中"; _library.UpsertDownload(entry); var track = TrackFromDownload(entry); var (url, _, error) = await ResolvePlayUrlAsync(track, GetPreferredQuality(track.Source), CancellationToken.None); if (string.IsNullOrWhiteSpace(url)) throw new InvalidOperationException(error ?? "无法重新解析下载地址"); entry.Url = url; await _library.StartDownloadAsync(track, url, entry, new Progress<long>(bytes => entry.Bytes = bytes)); Dispatcher.Invoke(() => NavDownloads_Click(this, new RoutedEventArgs())); }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { entry.State = "失败"; _library.UpsertDownload(entry); Dispatcher.Invoke(() => ShowToast($"下载失败：{ex.Message}")); }
+    }
+
+    private void PlayDownloaded_Click(object sender, RoutedEventArgs e)
+    {
+        if (WorkspaceList.SelectedItem is not DownloadEntry entry || !File.Exists(entry.FilePath)) { ShowToast("请选择已完成的下载"); return; }
+        var track = new TrackItem { Id = DateTime.UtcNow.Ticks, Name = entry.TrackName, Artists = entry.Artist, DurationMs = 0 };
+        _player.SetQueueAndSelect([track], track); _player.PlayUrl(track, entry.FilePath, isLocalFile: true);
+    }
+
+    private void DeleteDownload_Click(object sender, RoutedEventArgs e)
+    {
+        if (WorkspaceList.SelectedItem is not DownloadEntry entry) { ShowToast("请选择下载项"); return; }
+        if (MessageBox.Show("删除本地下载文件？", "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        try { if (File.Exists(entry.FilePath)) File.Delete(entry.FilePath); _library.Downloads.Remove(entry); NavDownloads_Click(sender, e); } catch (Exception ex) { ShowToast($"删除失败：{ex.Message}"); }
+    }
+
+    private void WorkspaceList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (WorkspaceList.SelectedItem is LocalAudioEntry local && File.Exists(local.Path))
+        {
+            var track = new TrackItem { Id = DateTime.UtcNow.Ticks, Name = local.Name, Artists = local.Artist, DurationMs = local.DurationMs };
+            _player.SetQueueAndSelect([track], track); _player.PlayUrl(track, local.Path, isLocalFile: true); return;
+        }
+        if (WorkspaceList.SelectedItem is DownloadEntry download && File.Exists(download.FilePath))
+        {
+            PlayDownloaded_Click(sender, e); return;
+        }
+        if (WorkspaceList.SelectedItem is TrackItem trackItem)
+        {
+            _player.SetQueueAndSelect([trackItem], trackItem); _ = PlayTrackAsync(trackItem);
+        }
     }
 
     private void ApplyAmbientFrameRate(int fps)
@@ -1639,6 +1894,7 @@ public partial class MainWindow : Window
 
     private async void NavDiscover_Click(object sender, RoutedEventArgs e)
     {
+        HideWorkspace();
         UserPlaylistsList.SelectedItem = null;
         await LoadDiscoverAsync();
     }
@@ -1733,6 +1989,7 @@ public partial class MainWindow : Window
 
     private async Task OpenDailyRecommendAsync()
     {
+        HideWorkspace();
         await LoadDailyBannerPreviewAsync();
         SetSidebarDrawerOpen(false);
         if (_dailyPreviewTracks.Count == 0) { ShowToast("请登录网易云或 QQ 音乐获取每日推荐"); return; }
@@ -1750,6 +2007,7 @@ public partial class MainWindow : Window
     /// <summary>最近播放：0ms 秒开本地持久化的最近播放记录，复用完整歌曲列表（含搜索、播放全部、红心与动态播放高亮）。</summary>
     private Task OpenListeningStatsAsync()
     {
+        HideWorkspace();
         SetSidebarDrawerOpen(false);
         UserPlaylistsList.SelectedItem = null;
         PushNavAction(OpenListeningStatsAsync);
@@ -1892,6 +2150,7 @@ public partial class MainWindow : Window
 
     private async Task OpenPlaylistAsync(PlaylistItem pl)
     {
+        HideWorkspace();
         SetSidebarDrawerOpen(false);
         PushNavAction(() => OpenPlaylistAsync(pl));
         var cacheKey = GetPlaylistCacheKey(pl);
@@ -3290,6 +3549,7 @@ public partial class MainWindow : Window
 
     private async Task ExecuteSearchAsync()
     {
+        HideWorkspace();
         var kw = SearchBox.Text.Trim();
         if (string.IsNullOrEmpty(kw))
             return;
@@ -3299,6 +3559,7 @@ public partial class MainWindow : Window
 
     private async Task ExecuteSearchKeywordAsync(string kw)
     {
+        HideWorkspace();
         _searchCts?.Cancel();
         _searchCts?.Dispose();
         var cts = _searchCts = new CancellationTokenSource();
@@ -3357,6 +3618,7 @@ public partial class MainWindow : Window
 
     private void ShowTrackView(string title, string subtitle, string? heroCoverUrl = null)
     {
+        HideWorkspace();
         DiscoverView.Visibility = Visibility.Collapsed;
         ArtistProfileView.Visibility = Visibility.Collapsed;
         ReleaseHiddenArtistVisuals();
@@ -4245,6 +4507,7 @@ public partial class MainWindow : Window
 
     private async Task PlayTrackAsync(TrackItem track)
     {
+        HideWorkspace();
         if (string.IsNullOrWhiteSpace(track.LXSourceId))
         {
             ShowToast("该歌曲来自旧版官方队列；请从洛雪曲库重新搜索后播放");
@@ -5483,21 +5746,22 @@ public partial class MainWindow : Window
     private void ApplyShellTextContrast(bool isLight, Color accent, bool isPureNeutral = true)
     {
         var res = Application.Current.Resources;
-        res["ThemeAccentBrush"] = FreezeBrush(accent);
-        res["ThemeAccentSoftBrush"] = FreezeBrush(Color.FromArgb(isLight ? (byte)20 : (byte)36, accent.R, accent.G, accent.B));
+        res["ThemeAccentBrush"] = FreezeBrush(isLight ? Color.FromRgb(47, 133, 123) : Color.FromRgb(122, 223, 210));
+        var sharedAccent = isLight ? Color.FromRgb(47, 133, 123) : Color.FromRgb(122, 223, 210);
+        res["ThemeAccentSoftBrush"] = FreezeBrush(Color.FromArgb(isLight ? (byte)20 : (byte)36, sharedAccent.R, sharedAccent.G, sharedAccent.B));
 
         if (isLight)
         {
-            res["ThemeSettingsBgBrush"] = FreezeBrush(isPureNeutral ? Color.FromArgb(252, 255, 255, 255) : Color.FromArgb(252, 250, 249, 246));
-            res["ThemeSettingsCardBrush"] = FreezeBrush(isPureNeutral ? Color.FromRgb(245, 245, 247) : Color.FromRgb(242, 240, 235));
-            res["ThemeTextPrimary"] = FreezeBrush(isPureNeutral ? Color.FromRgb(13, 13, 15) : Color.FromRgb(28, 27, 25));
-            res["ThemeTextSecondary"] = FreezeBrush(isPureNeutral ? Color.FromRgb(115, 115, 120) : Color.FromRgb(120, 117, 112));
-            res["ThemeIconFill"] = FreezeBrush(isPureNeutral ? Color.FromRgb(24, 24, 27) : Color.FromRgb(38, 36, 33));
-            res["ThemeSurfaceBrush"] = FreezeBrush(Color.FromArgb(13, 0, 0, 0));
-            res["ThemeBorderBrush"] = FreezeBrush(Color.FromArgb(18, 0, 0, 0));
-            res["ThemeHoverBrush"] = FreezeBrush(Color.FromArgb(14, 0, 0, 0));
+            res["ThemeSettingsBgBrush"] = FreezeBrush(Color.FromRgb(248, 250, 242));
+            res["ThemeSettingsCardBrush"] = FreezeBrush(Color.FromRgb(230, 237, 224));
+            res["ThemeTextPrimary"] = FreezeBrush(Color.FromRgb(24, 34, 22));
+            res["ThemeTextSecondary"] = FreezeBrush(Color.FromRgb(99, 114, 87));
+            res["ThemeIconFill"] = FreezeBrush(Color.FromRgb(32, 41, 35));
+            res["ThemeSurfaceBrush"] = FreezeBrush(Color.FromRgb(255, 254, 249));
+            res["ThemeBorderBrush"] = FreezeBrush(Color.FromRgb(203, 213, 194));
+            res["ThemeHoverBrush"] = FreezeBrush(Color.FromRgb(230, 237, 224));
             res["ThemeTrackBgBrush"] = FreezeBrush(Color.FromArgb(28, 0, 0, 0));
-            res["ThemeTrackFillBrush"] = FreezeBrush(accent);
+            res["ThemeTrackFillBrush"] = FreezeBrush(sharedAccent);
             res["ThemeScrollTrackBrush"] = FreezeBrush(Color.FromArgb(10, 0, 0, 0));
             res["ThemeScrollThumbBrush"] = FreezeBrush(Color.FromArgb(64, 0, 0, 0));
             res["ThemeScrollThumbHoverBrush"] = FreezeBrush(Color.FromArgb(120, 0, 0, 0));
@@ -5506,16 +5770,16 @@ public partial class MainWindow : Window
         else
         {
             bool isOled = _settings.ThemePreset == "PureBlack";
-            res["ThemeSettingsBgBrush"] = FreezeBrush(isOled ? Color.FromArgb(252, 14, 14, 16) : Color.FromArgb(250, 28, 28, 30));
-            res["ThemeSettingsCardBrush"] = FreezeBrush(isOled ? Color.FromRgb(22, 22, 25) : Color.FromRgb(38, 38, 41));
-            res["ThemeTextPrimary"] = FreezeBrush(Color.FromRgb(255, 255, 255));
-            res["ThemeTextSecondary"] = FreezeBrush(Color.FromRgb(152, 152, 157));
-            res["ThemeIconFill"] = FreezeBrush(Color.FromRgb(235, 235, 240));
-            res["ThemeSurfaceBrush"] = FreezeBrush(Color.FromArgb(18, 255, 255, 255));
-            res["ThemeBorderBrush"] = FreezeBrush(Color.FromArgb(22, 255, 255, 255));
-            res["ThemeHoverBrush"] = FreezeBrush(Color.FromArgb(20, 255, 255, 255));
+            res["ThemeSettingsBgBrush"] = FreezeBrush(isOled ? Color.FromRgb(9, 9, 13) : Color.FromRgb(24, 34, 22));
+            res["ThemeSettingsCardBrush"] = FreezeBrush(isOled ? Color.FromRgb(21, 29, 22) : Color.FromRgb(32, 41, 35));
+            res["ThemeTextPrimary"] = FreezeBrush(Color.FromRgb(248, 250, 242));
+            res["ThemeTextSecondary"] = FreezeBrush(Color.FromRgb(170, 182, 163));
+            res["ThemeIconFill"] = FreezeBrush(Color.FromRgb(230, 237, 224));
+            res["ThemeSurfaceBrush"] = FreezeBrush(Color.FromRgb(32, 41, 35));
+            res["ThemeBorderBrush"] = FreezeBrush(Color.FromRgb(75, 91, 70));
+            res["ThemeHoverBrush"] = FreezeBrush(Color.FromRgb(53, 71, 50));
             res["ThemeTrackBgBrush"] = FreezeBrush(Color.FromArgb(38, 255, 255, 255));
-            res["ThemeTrackFillBrush"] = FreezeBrush(accent);
+            res["ThemeTrackFillBrush"] = FreezeBrush(sharedAccent);
             res["ThemeScrollTrackBrush"] = FreezeBrush(Color.FromArgb(14, 255, 255, 255));
             res["ThemeScrollThumbBrush"] = FreezeBrush(Color.FromArgb(72, 255, 255, 255));
             res["ThemeScrollThumbHoverBrush"] = FreezeBrush(Color.FromArgb(140, 255, 255, 255));

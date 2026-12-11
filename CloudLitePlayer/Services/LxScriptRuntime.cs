@@ -117,18 +117,27 @@ public sealed class LxScriptRuntime : IDisposable
 
     private static object BuildMusicInfo(TrackItem t, string quality) => new
     {
-        id = t.LXSourceId == "tx" && t.Id < 0 ? (-t.Id).ToString(CultureInfo.InvariantCulture) : t.LXTrackId,
+        id = t.LXSourceId == "tx" ? $"tx_{t.ExternalId}" : t.LXTrackId,
         songmid = t.LXTrackId, songid = t.LXSourceId == "tx" && t.Id < 0 ? -t.Id : t.Id,
         mid = t.LXTrackId,
         hash = t.LXSourceId == "kg" ? t.LXTrackId : "", strMediaMid = t.MediaMid,
-        copyrightId = t.LXSourceId == "mg" ? t.LXTrackId : "", songId = t.LXSourceId == "tx" && t.Id < 0 ? (-t.Id).ToString(CultureInfo.InvariantCulture) : t.LXTrackId,
+        copyrightId = t.LXSourceId == "mg" ? t.LXTrackId : "",
+        songId = t.LXSourceId == "tx" && t.ExternalSongId > 0 ? t.ExternalSongId.ToString(CultureInfo.InvariantCulture) : t.LXTrackId,
+        song_id = t.LXSourceId == "tx" && t.ExternalSongId > 0 ? t.ExternalSongId.ToString(CultureInfo.InvariantCulture) : t.LXTrackId,
         rid = t.LXSourceId == "kw" ? t.LXTrackId : "", musicId = t.LXTrackId,
-        name = t.Name, singer = t.Artists, albumName = t.Album, albumId = t.AlbumId,
+        name = t.Name, songName = t.Name, singer = t.Artists, artist = t.Artists,
+        albumName = t.Album, album = t.Album, albumId = t.AlbumId, albumMid = t.ExternalAlbumId,
         img = t.CoverUrl, interval = TimeSpan.FromMilliseconds(t.DurationMs).ToString(@"mm\:ss"), source = t.LXSourceId,
+        quality = quality, type = "music",
         types = new[] { new { type = quality, size = "" } },
         _types = new Dictionary<string, object> { [quality] = new { size = "" } },
         typeUrl = new Dictionary<string, string>(),
-        meta = new { id = t.LXTrackId, songId = t.LXSourceId == "tx" && t.Id < 0 ? (-t.Id).ToString(CultureInfo.InvariantCulture) : t.LXTrackId, songmid = t.LXTrackId, songid = t.LXSourceId == "tx" && t.Id < 0 ? -t.Id : t.Id, qualitys = new[] { new { type = quality, size = "" } }, _qualitys = new Dictionary<string, object> { [quality] = new { size = "" } }, albumName = t.Album, albumId = t.AlbumId, picUrl = t.CoverUrl,
+        meta = new { id = t.LXSourceId == "tx" ? t.ExternalSongId : 0,
+            songId = t.LXSourceId == "tx" ? t.ExternalId : t.LXTrackId,
+            songmid = t.LXTrackId, songid = t.LXSourceId == "tx" && t.Id < 0 ? -t.Id : t.Id,
+            qualitys = new[] { new { type = quality, size = "" } },
+            _qualitys = new Dictionary<string, object> { [quality] = new { size = "" } },
+            albumName = t.Album, albumId = t.AlbumId, albumMid = t.ExternalAlbumId, picUrl = t.CoverUrl,
             hash = t.LXSourceId == "kg" ? t.LXTrackId : "", strMediaMid = t.MediaMid }
     };
 

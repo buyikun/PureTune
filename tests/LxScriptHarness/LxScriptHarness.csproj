@@ -12,5 +12,6 @@
     <Compile Include="../../CloudLitePlayer/Services/AccountEntitlementState.cs" Link="AccountEntitlementState.cs" />
     <Compile Include="../../CloudLitePlayer/Services/KugouSearchAdapter.cs" Link="KugouSearchAdapter.cs" />
     <Compile Include="../../CloudLitePlayer/Services/BatchImportSummary.cs" Link="BatchImportSummary.cs" />
+    <Compile Include="../../CloudLitePlayer/Services/PlaylistShareParser.cs" Link="PlaylistShareParser.cs" />
   </ItemGroup>
 </Project>

@@ -5,6 +5,10 @@ using CloudLitePlayer.Services;
 using System.Text.Json;
 
 static void Check(bool value, string message) { if (!value) throw new Exception(message); }
+Check(PlaylistShareParser.Parse("网易云音乐分享：https://music.163.com/#/playlist?id=12345") is { Platform: "网易云", Id: "12345" }, "Netease share text URL parsing");
+Check(PlaylistShareParser.Parse("QQ 音乐歌单 https://y.qq.com/n/ryqq/playlist/67890") is { Platform: "QQ 音乐", Id: "67890" }, "QQ share URL parsing");
+Check(PlaylistShareParser.Parse("网易云分享口令：abCDefG") is null, "opaque share token is not misread as a playlist ID");
+Check(PlaylistShareParser.Parse("https://example.org/playlist/12345") is null, "unrelated host rejected");
 var listener = new HttpListener();
 var port = Random.Shared.Next(20000, 45000);
 listener.Prefixes.Add($"http://127.0.0.1:{port}/"); listener.Start();
@@ -35,6 +39,10 @@ lx.send('inited',{status:true,openDevTools:false,sources:{
   noQuality:{name:'No quality',type:'music',actions:['musicUrl'],qualitys:['lossless']}
 }});
 lx.on('request', async ({source,action,info}) => {
+  if(source==='tx') {
+const m=info.musicInfo;
+    if(m.id!=='tx_songmid-1'||m.songmid!=='songmid-1'||m.songId!=='449198'||m.meta.songId!=='songmid-1'||m.meta.id!==449198||m.strMediaMid!=='003okWvo1qZu9c'||m.meta.albumMid!=='album-mid') throw Error('tx musicInfo shape');
+  }
   if(lx.utils.crypto.md5('abc')!=='900150983cd24fb0d6963f7d28e17f72') throw Error('md5');
   const b=Buffer.from('hello'); if(b.toString()!=='hello'||lx.utils.buffer.bufToString(b)!=='hello') throw Error('buffer');
   const uz=await lx.utils.zlib.inflate(await lx.utils.zlib.deflate(Buffer.from('zip'))); if(uz.toString()!=='zip') throw Error('zlib');
@@ -42,8 +50,10 @@ lx.on('request', async ({source,action,info}) => {
   const ecb=lx.utils.crypto.aesEncrypt(Buffer.from('hello'),'aes-128-ecb','0123456789abcdef'); if(ecb.length!==16) throw Error('aes ecb string key');
   const encoded=Buffer.from('hello').toString('base64'); if(encoded!=='aGVsbG8=') throw Error('base64 encode');
   await new Promise((resolve,reject)=>lx.request('http://127.0.0.1:PORT/',{method:'POST',headers:{'Content-Type':'application/json'},body:{hello:'world'}},(err,resp,body)=>{
+  if(!globalThis.__requestChecked) await new Promise((resolve,reject)=>lx.request('http://127.0.0.1:PORT/',{method:'POST',headers:{'Content-Type':'application/json'},body:{hello:'world'}},(err,resp,body)=>{
     if(err) { reject(err); return; } if(resp.statusCode!==200||resp.body.ok!==true||body.ok!==true) { reject(Error('request callback')); return; } resolve();
   }));
+  globalThis.__requestChecked=true;
   return `https://example.org/${source}/${info.musicInfo.id}`;
 });
 """.Replace("PORT", port.ToString());
@@ -62,6 +72,7 @@ using (var chineseMetadataRuntime = new LxScriptRuntime(chineseMetadataScript))
 {
     Check(chineseMetadataRuntime.Metadata.Name == "中文音源" && chineseMetadataRuntime.Metadata.Version == "2.3.4"
         && chineseMetadataRuntime.Metadata.Author == "测试作者", "Chinese colon-style header metadata");
+    Check(await runtime.ResolveAsync(new TrackItem { LXSourceId="tx", LXTrackId="songmid-1", ExternalId="songmid-1", ExternalSongId=449198, MediaMid="003okWvo1qZu9c", ExternalAlbumId="album-mid", DurationMs=123000 }, "320k", default) == "https://example.org/tx/tx_songmid-1", "tx musicInfo uses LX desktop song identity shape");
 }
 using (var legacyRuntime = new LxScriptRuntime("lx.send('inited',{name:'Legacy',sources:['wy','local','bad'],qualitys:['128k','unsupported']}); lx.on('request',()=>{});"))
 {
@@ -107,6 +118,7 @@ Console.WriteLine("LxScriptHarness: all checks passed");
 namespace CloudLitePlayer.Models
 {
     public class TrackItem { public long Id { get; set; } public string LXSourceId { get; set; }=""; public string LXTrackId { get; set; }=""; public string ExternalId { get; set; }=""; public string MediaMid { get; set; }=""; public string Name { get; set; }=""; public string Artists { get; set; }=""; public string Album { get; set; }=""; public long AlbumId { get; set; } public string CoverUrl { get; set; }=""; public long DurationMs { get; set; } public string CatalogTrackKey=>$"lx:{LXSourceId}:{LXTrackId}"; }
+    public class TrackItem { public string LXSourceId { get; set; }=""; public string LXTrackId { get; set; }=""; public string ExternalId { get; set; }=""; public long ExternalSongId { get; set; } public string ExternalAlbumId { get; set; }=""; public string MediaMid { get; set; }=""; public string Name { get; set; }=""; public string Artists { get; set; }=""; public string Album { get; set; }=""; public long AlbumId { get; set; } public string CoverUrl { get; set; }=""; public long DurationMs { get; set; } public string CatalogTrackKey=>$"lx:{LXSourceId}:{LXTrackId}"; }
 }
 namespace CloudLitePlayer.Services
 {

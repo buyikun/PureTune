@@ -2,6 +2,7 @@ using System.IO;
 using CloudLitePlayer.Models;
 using ManagedBass;
 using ManagedBass.Mix;
+using ManagedBass.DirectX8;
 
 namespace CloudLitePlayer.Services;
 
@@ -24,6 +25,9 @@ public sealed class BassGaplessEngine : IDisposable
     private bool _initialized;
     private int _flacPlugin;
     private int _mixer;
+    private readonly int[] _eqHandles = new int[5];
+    private readonly double[] _eqGains = new double[5];
+    private static readonly float[] EqFrequencies = [80, 250, 1000, 4000, 12000];
 
     private int _currentHandle;
     private TrackItem? _currentTrack;
@@ -70,6 +74,24 @@ public sealed class BassGaplessEngine : IDisposable
     }
 
     public bool IsPlaying => _isPlaying;
+
+    public void SetEqualizerBand(int band, double gainDb)
+    {
+        if (band < 0 || band >= _eqHandles.Length) return;
+        lock (_lock)
+        {
+            _eqGains[band] = Math.Clamp(gainDb, -12, 12);
+            if (!_initialized) return;
+            if (_eqHandles[band] == 0)
+                _eqHandles[band] = Bass.ChannelSetFX(_mixer, EffectType.DXParamEQ, 0);
+            if (_eqHandles[band] == 0) return;
+            Bass.FXSetParameters(_eqHandles[band], new DXParamEQParameters
+            {
+                fCenter = EqFrequencies[band], fBandwidth = 18,
+                fGain = (float)_eqGains[band]
+            });
+        }
+    }
 
     public TimeSpan Position
     {
@@ -180,6 +202,7 @@ public sealed class BassGaplessEngine : IDisposable
             }
 
             _initialized = true;
+            for (int band = 0; band < _eqGains.Length; band++) ApplyEqualizerBand(band);
             DiagnosticLogger.Info("BASS", $"Engine initialized | BASS={Bass.Version} | Mixer={_mixer}");
             return true;
         }
@@ -188,6 +211,13 @@ public sealed class BassGaplessEngine : IDisposable
             DiagnosticLogger.Error("BASS", "EnsureInitialized exception", ex);
             return false;
         }
+    }
+
+    private void ApplyEqualizerBand(int band)
+    {
+        if (_eqHandles[band] == 0) _eqHandles[band] = Bass.ChannelSetFX(_mixer, EffectType.DXParamEQ, 0);
+        if (_eqHandles[band] != 0)
+            Bass.FXSetParameters(_eqHandles[band], new DXParamEQParameters { fCenter = EqFrequencies[band], fBandwidth = 18, fGain = (float)_eqGains[band] });
     }
 
     private void ApplyMixerVolume()
