@@ -1268,7 +1268,7 @@ public partial class MainWindow : Window
 
         if (_homeSourceFilter == HomeSourceFilter.Netease || (!_api.CurrentUser.IsLoggedIn && !_qq.HasCookie))
         {
-            await RefreshNeteaseDiscoverAsync(showSpinner);
+            await RefreshDiscoverInBackgroundAsync(showSpinner);
             return;
         }
 
