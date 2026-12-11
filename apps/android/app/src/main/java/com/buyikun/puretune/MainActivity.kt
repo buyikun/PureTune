@@ -5,6 +5,8 @@ import android.provider.MediaStore
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,20 +54,21 @@ class MainActivity : ComponentActivity() {
     private val search by lazy { CatalogSearch() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(24,34,22)
+        window.statusBarColor = android.graphics.Color.WHITE
+        window.navigationBarColor = android.graphics.Color.WHITE
         setContent { PureTuneTheme { PureTuneHome(search) } }
     }
 }
 
-private val Ink = Color(0xFF182216)
-private val SurfaceCard = Color(0xFF202923)
-private val SurfaceRaised = Color(0xFF293A37)
-private val Mint = Color(0xFF7ADFD2)
-private val Warm = Color(0xFFFFD77A)
-private val Muted = Color(0xFF9BA896)
+private val Ink = Color(0xFFFFFFFF)
+private val SurfaceCard = Color(0xFFF6F6F7)
+private val SurfaceRaised = Color(0xFFECECEE)
+private val Mint = Color(0xFFE60026)
+private val Warm = Color(0xFFE60026)
+private val Muted = Color(0xFF77777D)
 
 @Composable private fun PureTuneTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = darkColorScheme(primary=Mint,background=Ink,surface=SurfaceCard,onSurface=Color(0xFFF5F6FA),onBackground=Color(0xFFF3F4E9)), content=content)
+    MaterialTheme(colorScheme = lightColorScheme(primary=Mint,background=Ink,surface=SurfaceCard,onSurface=Color(0xFF19191D),onBackground=Color(0xFF19191D)), content=content)
 }
 
 @Composable private fun PureTuneHome(catalogSearch: CatalogSearch) {
@@ -73,7 +76,7 @@ private val Muted = Color(0xFF9BA896)
     val vault=(context.applicationContext as PureTuneApp).sourceVault
     val controllerFuture= remember(context) { MediaController.Builder(context,SessionToken(context,ComponentName(context,com.buyikun.puretune.playback.PlaybackService::class.java))).buildAsync() }
     DisposableEffect(controllerFuture) { onDispose { MediaController.releaseFuture(controllerFuture) } }
-    var page by remember { mutableStateOf("发现") }
+    var page by remember { mutableStateOf("主页") }
     var catalog by remember { mutableStateOf("all") }
     var query by remember { mutableStateOf("") }
     var tracks by remember { mutableStateOf(emptyList<Track>()) }
@@ -94,6 +97,7 @@ private val Muted = Color(0xFF9BA896)
     var lyrics by remember { mutableStateOf(emptyList<com.buyikun.puretune.playback.LyricLine>()) }
     var lyricStatus by remember { mutableStateOf("") }
     var likedKeys by remember { mutableStateOf(emptySet<String>()) }
+    var favoriteTracks by remember { mutableStateOf(emptyList<Track>()) }
     var localTracks by remember { mutableStateOf(emptyList<Track>()) }
     var importText by remember { mutableStateOf("") }
     var importStatus by remember { mutableStateOf("") }
@@ -105,6 +109,9 @@ private val Muted = Color(0xFF9BA896)
     var eqBands by remember { mutableStateOf(emptyList<Triple<Int,Int,Int>>()) }
     var eqPresets by remember { mutableStateOf(emptyList<Pair<Int,String>>()) }
     var importedPlaylists by remember { mutableStateOf(emptyMap<String,com.buyikun.puretune.features.PlaylistPreview>()) }
+    var playlistName by remember { mutableStateOf("") }
+    var playlistStatus by remember { mutableStateOf("") }
+    var updateStatus by remember { mutableStateOf("") }
     var downloadStatus by remember { mutableStateOf("") }
     val privateLibraryVault=remember(context){com.buyikun.puretune.features.PrivateLibraryVault(context)}
     val uiPrefs=remember(context){context.getSharedPreferences("ui-settings",android.content.Context.MODE_PRIVATE)}
@@ -115,6 +122,10 @@ private val Muted = Color(0xFF9BA896)
     var entitlementStatus by remember { mutableStateOf("网易云：未登录 · QQ 音乐：未登录") }
     var accountStatus by remember { mutableStateOf("未登录") }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        val prefs=context.getSharedPreferences("imported-playlists",0)
+        importedPlaylists=prefs.all.keys.filterNot{it.endsWith(":title")}.mapNotNull { id -> runCatching { val arr=org.json.JSONArray(prefs.getString(id,"[]")); val rows=(0 until arr.length()).mapNotNull{arr.optJSONObject(it)}.map{row->Track(source=row.optString("source"),trackId=row.optString("id"),title=row.optString("title"),artist=row.optString("artist"),album=row.optString("album"),durationMs=row.optLong("duration"),coverUrl=row.optString("cover"),mediaMid=row.optString("media"),externalId=row.optString("external"))}; com.buyikun.puretune.features.PlaylistPreview("local",id,prefs.getString("$id:title",id)?:id,rows) }.getOrNull() }.associateBy{it.id}
+    }
     fun play(track:Track,startAfterSourceId:String?=null) {
         if(track.source=="local") {
             selected=track; queue=listOf(track); playbackStatus="本地曲库"; positionMs=0
@@ -157,19 +168,20 @@ private val Muted = Color(0xFF9BA896)
         Column(Modifier.background(Ink)) {
             selected?.let { track -> MiniPlayer(track, isPlaying, positionMs, durationMs, onToggle={runCatching{val c=controllerFuture.get();if(c.isPlaying)c.pause()else c.play()}}, onClick={page="正在播放"}) }
             NavigationBar(containerColor=Ink, contentColor=Mint) {
-                listOf("发现","搜索","正在播放","音源","我的").forEach { label -> NavigationBarItem(selected=page==label,onClick={page=label},icon={Text(when(label){"发现"->"⌂";"搜索"->"⌕";"正在播放"->"♫";"音源"->"♬";else->"●"})},label={Text(label)},colors=NavigationBarItemDefaults.colors(selectedIconColor=Mint,selectedTextColor=Mint,indicatorColor=SurfaceCard,unselectedTextColor=Color.Gray)) }
+                listOf("主页","每日推荐","搜索","歌单","我的").forEach { label -> NavigationBarItem(selected=page==label,onClick={page=label},icon={Text(when(label){"主页"->"⌂";"每日推荐"->"★";"搜索"->"⌕";"歌单"->"♫";else->"●"})},label={Text(label)},colors=NavigationBarItemDefaults.colors(selectedIconColor=Mint,selectedTextColor=Mint,indicatorColor=SurfaceCard,unselectedTextColor=Color.Gray)) }
             }
         }
     }) { padding ->
         AnimatedContent(page, modifier=Modifier.padding(padding), transitionSpec={fadeIn() togetherWith fadeOut()}, label="pages") { current ->
             when(current) {
-                "发现", "搜索" -> {
+                "主页", "每日推荐", "搜索" -> {
                     val searching = current == "搜索"
-                    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF263629),Ink))).padding(horizontal=20.dp)) {
+                    val daily = current == "每日推荐"
+                    Column(Modifier.fillMaxSize().background(Ink).padding(horizontal=20.dp)) {
                         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                             Spacer(Modifier.height(20.dp))
                             Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.Bottom, horizontalArrangement=Arrangement.SpaceBetween) {
-                                Column { Text(if(searching) "曲库搜索" else "PureTune", style=MaterialTheme.typography.headlineMedium, fontWeight=FontWeight.Bold); Text(if(searching) "跨目录发现你想听的音乐" else "把喜欢的声音，留在日常",color=Muted) }
+                                Column { Text(if(searching) "曲库搜索" else if (daily) "每日推荐" else "${greeting()}，听点喜欢的", style=MaterialTheme.typography.headlineMedium, fontWeight=FontWeight.Bold); Text(if(searching) "跨目录发现你想听的音乐" else if (daily) "今天为你精选的音乐" else "把喜欢的声音，留在日常",color=Muted) }
                                 if (!searching) Text("今日 · ${java.time.LocalDate.now().monthValue}.${java.time.LocalDate.now().dayOfMonth}", color=Warm, style=MaterialTheme.typography.labelMedium)
                             }
                             Spacer(Modifier.height(18.dp))
@@ -181,7 +193,7 @@ private val Muted = Color(0xFF9BA896)
                             if(busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color=Mint)
                             errors.forEach{Text(it,color=Color(0xFFFFAA9E),style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(vertical=4.dp))}
                             if(playbackStatus.isNotBlank()) Text(playbackStatus,color=Mint,style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(top=8.dp))
-                            if (!searching && query.isBlank() && tracks.isEmpty()) {
+                            if ((!searching || daily) && query.isBlank() && tracks.isEmpty()) {
                                 Spacer(Modifier.height(18.dp)); DailyBanner(onClick={loadRecommendations()})
                                 Spacer(Modifier.height(22.dp)); SectionHeading("为你推荐", "精选入口")
                                 LazyRow(Modifier.padding(top=12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -210,17 +222,42 @@ private val Muted = Color(0xFF9BA896)
                     }
                 }
                 "音源" -> SourcePage((LocalContext.current.applicationContext as PureTuneApp).sourceVault)
-                "我的" -> AccountPage(accountStatus, entitlementStatus, reportStatus, onCookies={platform,cookies->scope.launch{val repo=com.buyikun.puretune.account.AccountRepository(context);val result=runCatching{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){repo.login(platform,cookies)}};accountStatus=result.fold({it}, {"登录失败：${it.message}"});entitlementStatus=runCatching{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){"网易云：${repo.neteaseEntitlement().display} · QQ 音乐：${repo.qqEntitlement().display}"}}.getOrDefault("权益状态暂不可用")}}, liked=likedKeys, onNavigate={page=it}, onSync={scope.launch{val result=runCatching{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){com.buyikun.puretune.account.AccountRepository(context).syncFavorites()}};result.onSuccess{likedKeys=it;accountStatus="收藏已同步 · ${it.size} 首"}.onFailure{accountStatus="同步失败：${it.message}"}}}, onRecommendations={scope.launch{val result=runCatching{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){com.buyikun.puretune.account.AccountRepository(context).dailyRecommendations()}};result.onSuccess{tracks=it;queue=it;if(it.isNotEmpty())play(it.first());page="正在播放"}.onFailure{accountStatus="推荐获取失败：${it.message}"}}})
-                "正在播放" -> PlayerPage(selected,playbackStatus,requestedQuality,positionMs,durationMs,isPlaying,lyrics,lyricStatus,onSeek={runCatching{controllerFuture.get().seekTo(it)}},onToggle={runCatching{val c=controllerFuture.get();if(c.isPlaying)c.pause()else c.play()}},onNext={val i=queue.indexOfFirst{it.catalogTrackKey==selected?.catalogTrackKey};queue.getOrNull((i+1).mod(queue.size.coerceAtLeast(1)))?.let(::play)},onPrevious={val i=queue.indexOfFirst{it.catalogTrackKey==selected?.catalogTrackKey};queue.getOrNull(if(i<=0)queue.lastIndex else i-1)?.let(::play)},onQuality={requestedQuality=it;selected?.let{track->play(track)}},onSwitch={selected?.let{track->play(track,winningSourceId)}},onBack={page="发现"})
-                else -> UtilityPage(page, recentTracks, likedKeys.size, onOpen={page=it}, onPlay={play(it)}, localTracks=localTracks, onScan={ if(androidx.core.content.ContextCompat.checkSelfPermission(context,localPermission)==PackageManager.PERMISSION_GRANTED) localTracks=scanLocalTracks(context) else localPermissionLauncher.launch(localPermission) }, importText=importText, onImportText={importText=it}, importStatus=importStatus, preview=playlistPreview,onImport={ scope.launch { importStatus="正在联系歌单平台…";runCatching{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){com.buyikun.puretune.features.PlaylistImporter().parse(importText)}}.onSuccess{playlistPreview=it;importStatus="${it.title} · ${it.tracks.size} 首，可预览并加入本地歌单"}.onFailure{importStatus="解析失败：${it.message}"} } }, onDownload={ track -> scope.launch { downloadStatus="正在下载 ${track.title}…";runCatching{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){val resolved=LxPlaybackResolver(vault).resolve(track,settingsQuality);val dir=java.io.File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC),"PureTune").apply{mkdirs()};val file=java.io.File(dir,"${track.trackId.replace(Regex("[^\\w-]"),"_")}.mp3");val request=okhttp3.Request.Builder().url(resolved.url).build();okhttp3.OkHttpClient().newCall(request).execute().use{response->require(response.isSuccessful){"下载 HTTP ${response.code}"};file.outputStream().use{out->response.body?.byteStream()?.copyTo(out)?:error("空音频")}};file.absolutePath}}.onSuccess{ downloads=downloads+(track.copy(source="local",externalId=it));downloadStatus="已完成：${track.title}";localTracks=scanLocalTracks(context) }.onFailure{downloadStatus="下载失败：${it.message}"} } }, downloads=downloads, quality=settingsQuality, onQuality={settingsQuality=it;uiPrefs.edit().putString("quality",it).apply()}, theme=settingsTheme, onTheme={settingsTheme=it;uiPrefs.edit().putString("theme",it).apply()},privateLibraryVault=privateLibraryVault,privateEntries=privateLibraryEntries,privateStatus=privateLibraryStatus,onConnectPrivate={url,user,password-> scope.launch { runCatching { val settings=com.buyikun.puretune.features.WebDavSettings(url.trim(),user,password);privateLibraryVault.save(settings);kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){com.buyikun.puretune.features.WebDavLibrary().list(settings)} }.onSuccess{privateLibraryEntries=it;privateLibraryStatus="连接成功 · ${it.size} 个目录/文件"}.onFailure{privateLibraryStatus="连接失败：${it.message}"} } },eqEnabled=eqEnabled,onEqualizer={enabled->eqEnabled=enabled;controllerFuture.addListener({runCatching{com.buyikun.puretune.playback.PlaybackService.activeService?.setEqualizerEnabled(enabled);eqBands=com.buyikun.puretune.playback.PlaybackService.activeService?.equalizerBands().orEmpty();eqPresets=com.buyikun.puretune.playback.PlaybackService.activeService?.equalizerPresets().orEmpty()}},java.util.concurrent.Executor{it.run()})},eqBands=eqBands,eqPresets=eqPresets,onBandLevel={band,level->com.buyikun.puretune.playback.PlaybackService.activeService?.setEqualizerBand(band,level)},onPreset={preset->com.buyikun.puretune.playback.PlaybackService.activeService?.setEqualizerPreset(preset)},onAddPlaylist={p->importedPlaylists=importedPlaylists+(p.id to p);context.getSharedPreferences("imported-playlists",0).edit().putString(p.id,org.json.JSONArray().also{array->p.tracks.forEach{t->array.put(org.json.JSONObject().put("source",t.source).put("id",t.trackId).put("title",t.title).put("artist",t.artist).put("album",t.album).put("duration",t.durationMs).put("cover",t.coverUrl).put("media",t.mediaMid).put("external",t.externalId))}}.toString()).apply();importStatus="已导入歌单：${p.title}"},downloadStatus=downloadStatus)
+                "歌单" -> PlaylistHomePage(importedPlaylists.values.toList(), recentTracks, favoriteTracks, playlistName, { playlistName=it }, playlistStatus, onCreate={
+                    val name=playlistName.trim()
+                    if(name.isBlank()) playlistStatus="请先输入歌单名称" else {
+                        val id="local-${java.util.UUID.randomUUID()}"
+                val p=com.buyikun.puretune.features.PlaylistPreview("local",id,name,emptyList())
+                        importedPlaylists=importedPlaylists+(id to p)
+                        context.getSharedPreferences("imported-playlists",0).edit().putString(id,org.json.JSONArray().toString()).putString("$id:title",name).apply()
+                        playlistName="";playlistStatus="已创建歌单：$name"
+                    }
+                }, onPlay={play(it)}, onImport={page="歌单导入"}, onFavorites={page="我的收藏"})
+                "我的" -> AccountPage(accountStatus, entitlementStatus, reportStatus,
+                    onCookies={platform,cookies->scope.launch {
+                        val repo=com.buyikun.puretune.account.AccountRepository(context)
+                        val result=runCatching{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){repo.login(platform,cookies)}}
+                        accountStatus=result.fold({it},{"登录失败：${it.message}"})
+                        entitlementStatus=runCatching{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){"网易云：${repo.neteaseEntitlement().display} · QQ 音乐：${repo.qqEntitlement().display}"}}.getOrDefault("权益状态暂不可用")
+                    }}, liked=likedKeys,
+                    onNavigate={page=if(it=="音源管理")"音源" else it},
+                    onSync={scope.launch {
+                        val result=runCatching{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){com.buyikun.puretune.account.AccountRepository(context).syncFavorites()}}
+                        result.onSuccess{likedKeys=it;favoriteTracks=(recentTracks+tracks).distinctBy{track->track.catalogTrackKey}.filter{track->track.catalogTrackKey in it||"${track.source}:${track.trackId}" in it};accountStatus="收藏已同步 · ${it.size} 首（当前可见 ${favoriteTracks.size} 首）"}.onFailure{accountStatus="同步失败：${it.message}"}
+                    }},
+                    onRecommendations={scope.launch {
+                        val result=runCatching{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){com.buyikun.puretune.account.AccountRepository(context).dailyRecommendations()}}
+                        result.onSuccess{tracks=it;queue=it;if(it.isNotEmpty())play(it.first());page="正在播放"}.onFailure{accountStatus="推荐获取失败：${it.message}"}
+                    }}, updateStatus=updateStatus, onCheckUpdate={checkForUpdate(context,scope,{updateStatus=it})})
+                "正在播放" -> PlayerPage(selected,playbackStatus,requestedQuality,positionMs,durationMs,isPlaying,lyrics,lyricStatus,onSeek={runCatching{controllerFuture.get().seekTo(it)}},onToggle={runCatching{val c=controllerFuture.get();if(c.isPlaying)c.pause()else c.play()}},onNext={val i=queue.indexOfFirst{it.catalogTrackKey==selected?.catalogTrackKey};queue.getOrNull((i+1).mod(queue.size.coerceAtLeast(1)))?.let(::play)},onPrevious={val i=queue.indexOfFirst{it.catalogTrackKey==selected?.catalogTrackKey};queue.getOrNull(if(i<=0)queue.lastIndex else i-1)?.let(::play)},onQuality={requestedQuality=it;selected?.let{track->play(track)}},onSwitch={selected?.let{track->play(track,winningSourceId)}},onBack={page="主页"})
+                else -> UtilityPage(page, recentTracks, likedKeys.size, onOpen={page=it}, onPlay={play(it)}, localTracks=localTracks, onScan={ if(androidx.core.content.ContextCompat.checkSelfPermission(context,localPermission)==PackageManager.PERMISSION_GRANTED) localTracks=scanLocalTracks(context) else localPermissionLauncher.launch(localPermission) }, importText=importText, onImportText={importText=it}, importStatus=importStatus, preview=playlistPreview,onImport={ scope.launch { importStatus="正在联系歌单平台…";runCatching{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){com.buyikun.puretune.features.PlaylistImporter().parse(importText)}}.onSuccess{playlistPreview=it;importStatus="${it.title} · ${it.tracks.size} 首，可预览并加入本地歌单"}.onFailure{importStatus="解析失败：${it.message}"} } }, onDownload={ track -> scope.launch { downloadStatus="正在下载 ${track.title}…";runCatching{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){val resolved=LxPlaybackResolver(vault).resolve(track,settingsQuality);val dir=java.io.File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC),"PureTune").apply{mkdirs()};val file=java.io.File(dir,"${track.trackId.replace(Regex("[^\\w-]"),"_")}.mp3");val request=okhttp3.Request.Builder().url(resolved.url).build();okhttp3.OkHttpClient().newCall(request).execute().use{response->require(response.isSuccessful){"下载 HTTP ${response.code}"};file.outputStream().use{out->response.body?.byteStream()?.copyTo(out)?:error("空音频")}};file.absolutePath}}.onSuccess{ downloads=downloads+(track.copy(source="local",externalId=it));downloadStatus="已完成：${track.title}";localTracks=scanLocalTracks(context) }.onFailure{downloadStatus="下载失败：${it.message}"} } }, downloads=downloads, quality=settingsQuality, onQuality={settingsQuality=it;uiPrefs.edit().putString("quality",it).apply()}, theme=settingsTheme, onTheme={settingsTheme=it;uiPrefs.edit().putString("theme",it).apply()},privateLibraryVault=privateLibraryVault,privateEntries=privateLibraryEntries,privateStatus=privateLibraryStatus,onConnectPrivate={url,user,password-> scope.launch { runCatching { val settings=com.buyikun.puretune.features.WebDavSettings(url.trim(),user,password);privateLibraryVault.save(settings);kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){com.buyikun.puretune.features.WebDavLibrary().list(settings)} }.onSuccess{privateLibraryEntries=it;privateLibraryStatus="连接成功 · ${it.size} 个目录/文件"}.onFailure{privateLibraryStatus="连接失败：${it.message}"} } },eqEnabled=eqEnabled,onEqualizer={enabled->eqEnabled=enabled;controllerFuture.addListener({runCatching{com.buyikun.puretune.playback.PlaybackService.activeService?.setEqualizerEnabled(enabled);eqBands=com.buyikun.puretune.playback.PlaybackService.activeService?.equalizerBands().orEmpty();eqPresets=com.buyikun.puretune.playback.PlaybackService.activeService?.equalizerPresets().orEmpty()}},java.util.concurrent.Executor{it.run()})},eqBands=eqBands,eqPresets=eqPresets,onBandLevel={band,level->com.buyikun.puretune.playback.PlaybackService.activeService?.setEqualizerBand(band,level)},onPreset={preset->com.buyikun.puretune.playback.PlaybackService.activeService?.setEqualizerPreset(preset)},onAddPlaylist={p->importedPlaylists=importedPlaylists+(p.id to p);context.getSharedPreferences("imported-playlists",0).edit().putString("${p.id}:title",p.title).putString(p.id,org.json.JSONArray().also{array->p.tracks.forEach{t->array.put(org.json.JSONObject().put("source",t.source).put("id",t.trackId).put("title",t.title).put("artist",t.artist).put("album",t.album).put("duration",t.durationMs).put("cover",t.coverUrl).put("media",t.mediaMid).put("external",t.externalId))}}.toString()).apply();importStatus="已导入歌单：${p.title}"},downloadStatus=downloadStatus)
             }
         }
     }
 }
 
 @Composable private fun SectionHeading(title:String, action:String, onAction:(()->Unit)?=null) { Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){Text(title,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text(action,color=Muted,style=MaterialTheme.typography.labelMedium,modifier=if(onAction!=null)Modifier.clickable(onClick=onAction).padding(4.dp)else Modifier.padding(4.dp))} }
-@Composable private fun DailyBanner(onClick:()->Unit) { Box(Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF314C3B),Color(0xFF466A57),Color(0xFF8A7952)))).clickable(onClick=onClick)) { Box(Modifier.align(Alignment.CenterEnd).size(180.dp).offset(x=26.dp).clip(RoundedCornerShape(90.dp)).background(Color.White.copy(alpha=.07f))); Column(Modifier.align(Alignment.CenterStart).padding(horizontal=22.dp,vertical=18.dp)) { Text("PURETUNE  ·  DAILY MIX", color=Warm, style=MaterialTheme.typography.labelMedium, fontWeight=FontWeight.Bold); Text("每日推荐", color=Color.White, style=MaterialTheme.typography.headlineLarge, fontWeight=FontWeight.Bold, modifier=Modifier.padding(top=8.dp)); Text("从熟悉的旋律开始今天", color=Color.White.copy(alpha=.82f), modifier=Modifier.padding(top=4.dp)); Row(Modifier.padding(top=14.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha=.13f)).padding(horizontal=14.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically){Text("▶",color=Warm,style=MaterialTheme.typography.labelMedium);Text(" 立即聆听", color=Color.White, fontWeight=FontWeight.SemiBold)} } } }
-@Composable private fun PlaylistCard(title:String, subtitle:String, cover:String, onClick:()->Unit) { Column(Modifier.width(154.dp).clip(RoundedCornerShape(18.dp)).background(SurfaceCard).clickable(onClick=onClick).padding(9.dp)) { Box(Modifier.fillMaxWidth().height(136.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceRaised)) { if(cover.isNotBlank()) AsyncImage(cover,contentDescription=null,modifier=Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF36543F),Color(0xFF76805A))))){ Text(if(title=="最近播放")"◷" else "♫", color=Warm.copy(alpha=.9f), style=MaterialTheme.typography.headlineLarge, modifier=Modifier.align(Alignment.Center)) };Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).size(34.dp).clip(RoundedCornerShape(17.dp)).background(Color(0xCC182216)),contentAlignment=Alignment.Center){Text("▶",color=Mint,style=MaterialTheme.typography.labelMedium)} }; Text(title, fontWeight=FontWeight.SemiBold, maxLines=1, modifier=Modifier.padding(top=9.dp)); Text(subtitle, color=Muted, style=MaterialTheme.typography.labelSmall, maxLines=1) } }
+@Composable private fun DailyBanner(onClick:()->Unit) { Box(Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFFE60026),Color(0xFFF04458),Color(0xFFFF8A96)))).clickable(onClick=onClick)) { Box(Modifier.align(Alignment.CenterEnd).size(180.dp).offset(x=26.dp).clip(RoundedCornerShape(90.dp)).background(Color.White.copy(alpha=.07f))); Column(Modifier.align(Alignment.CenterStart).padding(horizontal=22.dp,vertical=18.dp)) { Text("PURETUNE  ·  DAILY MIX", color=Warm, style=MaterialTheme.typography.labelMedium, fontWeight=FontWeight.Bold); Text("每日推荐", color=Color.White, style=MaterialTheme.typography.headlineLarge, fontWeight=FontWeight.Bold, modifier=Modifier.padding(top=8.dp)); Text("从熟悉的旋律开始今天", color=Color.White.copy(alpha=.82f), modifier=Modifier.padding(top=4.dp)); Row(Modifier.padding(top=14.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha=.13f)).padding(horizontal=14.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically){Text("▶",color=Warm,style=MaterialTheme.typography.labelMedium);Text(" 立即聆听", color=Color.White, fontWeight=FontWeight.SemiBold)} } } }
+@Composable private fun PlaylistCard(title:String, subtitle:String, cover:String, onClick:()->Unit) { Column(Modifier.width(154.dp).clip(RoundedCornerShape(18.dp)).background(SurfaceCard).clickable(onClick=onClick).padding(9.dp)) { Box(Modifier.fillMaxWidth().height(136.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceRaised)) { if(cover.isNotBlank()) AsyncImage(cover,contentDescription=null,modifier=Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFFE60026),Color(0xFFFF9AA6))))){ Text(if(title=="最近播放")"◷" else "♫", color=Warm.copy(alpha=.9f), style=MaterialTheme.typography.headlineLarge, modifier=Modifier.align(Alignment.Center)) };Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).size(34.dp).clip(RoundedCornerShape(17.dp)).background(Color(0xCC8C0018)),contentAlignment=Alignment.Center){Text("▶",color=Mint,style=MaterialTheme.typography.labelMedium)} }; Text(title, fontWeight=FontWeight.SemiBold, maxLines=1, modifier=Modifier.padding(top=9.dp)); Text(subtitle, color=Muted, style=MaterialTheme.typography.labelSmall, maxLines=1) } }
 @Composable private fun RowScope.QuickEntry(title:String, subtitle:String, icon:String, onClick:()->Unit) { Row(Modifier.weight(1f).height(76.dp).clip(RoundedCornerShape(17.dp)).background(SurfaceCard).clickable(onClick=onClick).padding(horizontal=13.dp,vertical=11.dp), verticalAlignment=Alignment.CenterVertically) { Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceRaised),contentAlignment=Alignment.Center){Text(icon,color=Mint,style=MaterialTheme.typography.titleLarge)}; Column(Modifier.padding(start=10.dp)) { Text(title, fontWeight=FontWeight.SemiBold, maxLines=1); Text(subtitle, color=Muted, style=MaterialTheme.typography.labelSmall,maxLines=1) } } }
 @Composable private fun RecentEmptyCard() { Row(Modifier.fillMaxWidth().padding(top=10.dp,bottom=16.dp).clip(RoundedCornerShape(18.dp)).background(SurfaceCard).padding(18.dp),verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(SurfaceRaised),contentAlignment=Alignment.Center){Text("◷",color=Mint,style=MaterialTheme.typography.headlineSmall)};Column(Modifier.padding(start=14.dp)){Text("从一首歌开始",fontWeight=FontWeight.SemiBold);Text("听过的音乐会收录在这里，随时接着听。",color=Muted,style=MaterialTheme.typography.bodySmall)} } }
 @Composable private fun SearchHintCard() { Row(Modifier.fillMaxWidth().padding(top=12.dp).clip(RoundedCornerShape(18.dp)).background(SurfaceCard).padding(18.dp),verticalAlignment=Alignment.CenterVertically){Text("⌕",color=Mint,style=MaterialTheme.typography.headlineMedium);Column(Modifier.padding(start=14.dp)){Text("海量曲库，随心搜索",fontWeight=FontWeight.SemiBold);Text("输入歌名、歌手或专辑名开始发现",color=Muted,style=MaterialTheme.typography.bodySmall)} } }
@@ -231,13 +268,13 @@ private val Muted = Color(0xFF9BA896)
 
 @Composable private fun PlayerPage(track:Track?,status:String,quality:String,position:Long,duration:Long,playing:Boolean,lyrics:List<com.buyikun.puretune.playback.LyricLine>,lyricStatus:String,onSeek:(Long)->Unit,onToggle:()->Unit,onNext:()->Unit,onPrevious:()->Unit,onQuality:(String)->Unit,onSwitch:()->Unit,onBack:()->Unit){
     var expanded by remember{mutableStateOf(false)}; var dragging by remember(track?.catalogTrackKey){mutableStateOf(false)}; var seekValue by remember(track?.catalogTrackKey){mutableFloatStateOf(0f)}
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF263629),Ink))).padding(horizontal=24.dp, vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally){
+    Column(Modifier.fillMaxSize().background(Ink).padding(horizontal=24.dp, vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("⌄",style=MaterialTheme.typography.headlineMedium,color=Mint,modifier=Modifier.clickable(onClick=onBack).padding(horizontal=8.dp));Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){Text("正在播放",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold);Text("${CatalogSearch.displayName(track?.source.orEmpty())} · 音乐",color=Muted,style=MaterialTheme.typography.labelSmall)};Text("⋯",color=Mint,style=MaterialTheme.typography.headlineSmall,modifier=Modifier.padding(horizontal=8.dp))}
         BoxWithConstraints(Modifier.fillMaxWidth().weight(.53f).padding(top=14.dp,bottom=12.dp),contentAlignment=Alignment.Center){
             val coverSize=maxWidth.coerceAtMost(maxHeight)
             Box(Modifier.size(coverSize).clip(RoundedCornerShape(28.dp)).background(SurfaceRaised)){
                 AsyncImage(track?.coverUrl,null,Modifier.fillMaxSize())
-                if(track?.coverUrl.isNullOrBlank()) Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF36543F),Color(0xFF76805A)))),contentAlignment=Alignment.Center){Text("♫",color=Warm,style=MaterialTheme.typography.displayLarge)}
+                if(track?.coverUrl.isNullOrBlank()) Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFFE60026),Color(0xFFFF9AA6)))),contentAlignment=Alignment.Center){Text("♫",color=Warm,style=MaterialTheme.typography.displayLarge)}
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(92.dp).background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xCC111A14)))))
                 Column(Modifier.align(Alignment.BottomStart).padding(18.dp)){Text("PURETUNE  ·  NOW PLAYING",color=Warm,style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold);Text(track?.album.orEmpty().ifBlank{"正在播放"},color=Color.White,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,maxLines=1)}
             }
@@ -253,9 +290,59 @@ private val Muted = Color(0xFF9BA896)
     }
 }
 
-@Composable private fun AccountPage(status:String,entitlements:String,reportStatus:String,onCookies:(String,String)->Unit,liked:Set<String>,onNavigate:(String)->Unit,onSync:()->Unit,onRecommendations:()->Unit){var platform by remember{mutableStateOf("wy")};var cookie by remember{mutableStateOf("")};Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){Text("我的",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold);Text("账号与收藏",style=MaterialTheme.typography.titleMedium);Text("登录仅用于推荐、收藏同步与播放上报；匿名曲库与音源播放保持独立。",color=Muted);Row{FilterChip(platform=="wy",{platform="wy"},label={Text("网易云")});Spacer(Modifier.width(8.dp));FilterChip(platform=="tx",{platform="tx"},label={Text("QQ 音乐")})};OutlinedTextField(cookie,{cookie=it},label={Text("粘贴 Cookie")},modifier=Modifier.fillMaxWidth(),minLines=2);Button(onClick={onCookies(platform,cookie)},colors=ButtonDefaults.buttonColors(containerColor=Mint,contentColor=Ink)){Text("加密保存并验证登录")};Text(status,color=Mint);Text(entitlements,color=Muted,style=MaterialTheme.typography.bodySmall);if(reportStatus.isNotBlank())Text(reportStatus,color=Muted,style=MaterialTheme.typography.bodySmall);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){OutlinedButton(onClick=onSync){Text("同步收藏")};OutlinedButton(onClick=onRecommendations){Text("每日推荐")}};Text("已同步收藏匹配数：${liked.size}",color=Muted)
-    listOf("最近播放","歌单导入","本地曲库","下载管理","音效","私人曲库","音源管理","设置").forEach { label -> Surface(Modifier.fillMaxWidth().clickable{onNavigate(label)},shape=RoundedCornerShape(14.dp),color=SurfaceCard,border=androidx.compose.foundation.BorderStroke(1.dp,SurfaceRaised)){Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("›",color=Mint)}} }
+private fun checkForUpdate(context:android.content.Context,scope:kotlinx.coroutines.CoroutineScope,onStatus:(String)->Unit) {
+    scope.launch {
+        onStatus("正在检查 GitHub Releases…")
+        val result=runCatching {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val request=okhttp3.Request.Builder()
+                    .url("https://api.github.com/repos/buyikun/PureTune/releases/latest")
+                    .header("Accept","application/vnd.github+json").build()
+                okhttp3.OkHttpClient().newCall(request).execute().use { response ->
+                    require(response.isSuccessful) { "GitHub HTTP ${response.code}" }
+                    org.json.JSONObject(response.body?.string().orEmpty())
+                }
+            }
+        }
+        result.onFailure { onStatus("检查更新失败：${it.message}") }
+        result.onSuccess { release ->
+            val assets=release.optJSONArray("assets") ?: org.json.JSONArray()
+            val apk=(0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
+                .firstOrNull { it.optString("name").endsWith(".apk",true) }
+                ?.optString("browser_download_url")
+            val tag=release.optString("tag_name")
+            if(apk.isNullOrBlank()) { onStatus("已检查（$tag），Release 没有 APK 附件"); return@onSuccess }
+            onStatus("发现版本 $tag，正在下载 APK…")
+            runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val directory=java.io.File(context.getExternalFilesDir(null),"updates").apply{mkdirs()}
+                    val file=java.io.File(directory,"PureTune-${tag.replace(Regex("[^A-Za-z0-9._-]"),"_")}.apk")
+                    okhttp3.OkHttpClient().newCall(okhttp3.Request.Builder().url(apk).build()).execute().use { response ->
+                        require(response.isSuccessful) { "APK 下载 HTTP ${response.code}" }
+                        file.outputStream().use { output -> response.body?.byteStream()?.copyTo(output) ?: error("APK 内容为空") }
+                    }
+                    file
+                }
+            }.onSuccess { file ->
+                runCatching {
+                    val uri=androidx.core.content.FileProvider.getUriForFile(context,"${context.packageName}.fileprovider",file)
+                    context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                }.onSuccess { onStatus("APK 已下载，已打开系统安装器") }
+                    .onFailure { onStatus("已下载 APK，但无法启动安装器：${it.message}") }
+            }.onFailure { onStatus("下载失败：${it.message}") }
+        }
+    }
+}
+
+@Composable private fun AccountPage(status:String,entitlements:String,reportStatus:String,onCookies:(String,String)->Unit,liked:Set<String>,onNavigate:(String)->Unit,onSync:()->Unit,onRecommendations:()->Unit,updateStatus:String,onCheckUpdate:()->Unit){var platform by remember{mutableStateOf("wy")};var cookie by remember{mutableStateOf("")};Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){Text("我的",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold);Text("账号与收藏",style=MaterialTheme.typography.titleMedium);Text("登录仅用于推荐、收藏同步与播放上报；匿名曲库与音源播放保持独立。",color=Muted);Row{FilterChip(platform=="wy",{platform="wy"},label={Text("网易云")});Spacer(Modifier.width(8.dp));FilterChip(platform=="tx",{platform="tx"},label={Text("QQ 音乐")})};OutlinedTextField(cookie,{cookie=it},label={Text("粘贴 Cookie")},modifier=Modifier.fillMaxWidth(),minLines=2);Button(onClick={onCookies(platform,cookie)},colors=ButtonDefaults.buttonColors(containerColor=Mint,contentColor=Ink)){Text("加密保存并验证登录")};Text(status,color=Mint);Text(entitlements,color=Muted,style=MaterialTheme.typography.bodySmall);if(reportStatus.isNotBlank())Text(reportStatus,color=Muted,style=MaterialTheme.typography.bodySmall);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){OutlinedButton(onClick=onSync){Text("同步收藏")};OutlinedButton(onClick=onRecommendations){Text("每日推荐")}};Text("已同步收藏匹配数：${liked.size}",color=Muted)
+    listOf("最近播放","歌单","歌单导入","本地曲库","下载管理","音效","私人曲库","音源管理","设置").forEach { label -> Surface(Modifier.fillMaxWidth().clickable{onNavigate(label)},shape=RoundedCornerShape(14.dp),color=SurfaceCard,border=androidx.compose.foundation.BorderStroke(1.dp,SurfaceRaised)){Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f),fontWeight=FontWeight.SemiBold);Text("›",color=Mint)}} }
+    OutlinedButton(onClick=onCheckUpdate,modifier=Modifier.fillMaxWidth()){Text("检查更新")};if(updateStatus.isNotBlank())Text(updateStatus,color=Muted);if(android.os.Build.VERSION.SDK_INT>=26 && !LocalContext.current.packageManager.canRequestPackageInstalls()) Text("下载后需在系统设置中允许 PureTune 安装未知应用。",color=Muted,style=MaterialTheme.typography.bodySmall)
 } }
+
+@Composable private fun PlaylistHomePage(playlists:List<com.buyikun.puretune.features.PlaylistPreview>,recent:List<Track>,favorites:List<Track>,name:String,onName:(String)->Unit,status:String,onCreate:()->Unit,onPlay:(Track)->Unit,onImport:()->Unit,onFavorites:()->Unit){Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())){Text("我的歌单",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold);Text("收藏与本地创建的歌单",color=Muted,modifier=Modifier.padding(top=4.dp,bottom=18.dp));Surface(Modifier.fillMaxWidth().clickable(onClick=onFavorites),shape=RoundedCornerShape(18.dp),color=SurfaceCard){Column(Modifier.padding(16.dp)){Text("我的收藏",fontWeight=FontWeight.Bold);Text("${favorites.size} 首",color=Muted,modifier=Modifier.padding(top=4.dp));favorites.take(5).forEach{TrackRow(it,onClick={onPlay(it)})};if(favorites.isEmpty())Text("登录并同步收藏后，这里会显示收藏曲目",color=Muted,modifier=Modifier.padding(top=8.dp))}};Text("创建歌单",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=24.dp,bottom=8.dp));Row(verticalAlignment=Alignment.CenterVertically){OutlinedTextField(name,onName,modifier=Modifier.weight(1f),singleLine=true,label={Text("歌单名称")});TextButton(onClick=onCreate){Text("创建")}};if(status.isNotBlank())Text(status,color=Mint,modifier=Modifier.padding(top=4.dp));Text("我的歌单 · ${playlists.size}",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=20.dp,bottom=8.dp));playlists.forEach{p->Surface(Modifier.fillMaxWidth().padding(vertical=4.dp),shape=RoundedCornerShape(16.dp),color=SurfaceCard){Column(Modifier.padding(16.dp)){Text(p.title,fontWeight=FontWeight.SemiBold);Text("${p.tracks.size} 首歌曲",color=Muted,style=MaterialTheme.typography.bodySmall);p.tracks.forEach{track->TrackRow(track,onClick={onPlay(track)})}}}};if(playlists.isEmpty())UtilityEmpty("还没有本地歌单，输入名称即可创建");OutlinedButton(onClick=onImport,modifier=Modifier.fillMaxWidth().padding(top=12.dp)){Text("从网易云 / QQ 音乐导入歌单")};if(recent.isNotEmpty())Text("最近播放 ${recent.size} 首",color=Muted,modifier=Modifier.padding(top=12.dp))}}
+
+private fun greeting():String=when(java.time.LocalTime.now().hour){in 5..10->"早上好";in 11..13->"中午好";in 14..17->"下午好";else->"晚上好"}
 
 @Composable private fun UtilityPage(
     title:String,recent:List<Track>,likedCount:Int,onOpen:(String)->Unit,onPlay:(Track)->Unit,
@@ -282,7 +369,7 @@ private val Muted = Color(0xFF9BA896)
         Text(description,color=Muted,modifier=Modifier.padding(top=4.dp,bottom=16.dp))
         when(title) {
             "最近播放" -> if(recent.isEmpty()) UtilityEmpty("还没有播放记录") else recent.forEach { TrackRow(it,onClick={onPlay(it)}) }
-            "我的收藏" -> UtilityEmpty("已同步收藏 $likedCount 首")
+            "我的收藏" -> if(likedCount==0) UtilityEmpty("还没有同步收藏") else UtilityEmpty("已同步收藏 $likedCount 首")
             "歌单导入" -> {
                 OutlinedTextField(importText,onImportText,modifier=Modifier.fillMaxWidth(),label={Text("网易云/QQ 音乐分享链接")})
                 Button(onClick=onImport,modifier=Modifier.padding(top=12.dp),colors=ButtonDefaults.buttonColors(containerColor=Mint,contentColor=Ink)){Text("解析并预览")}
