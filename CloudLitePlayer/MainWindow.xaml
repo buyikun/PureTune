@@ -622,7 +622,10 @@
                             </StackPanel>
 
                             <!-- Section 4: Recommended New Songs (Airy Transparent Rows with Crisp Hover) -->
-                            <TextBlock x:Name="NewSongsHeader" Text="新歌速递" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource ThemeTextPrimary}" Margin="2,0,0,12"/>
+                            <Grid Margin="2,0,0,12">
+                                <TextBlock x:Name="NewSongsHeader" Text="新歌速递" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource ThemeTextPrimary}"/>
+                                <Button x:Name="RetryDiscoverBtn" Content="重试" HorizontalAlignment="Right" Padding="10,3" Visibility="Collapsed" Click="RetryDiscoverBtn_Click" Style="{StaticResource IconButtonStyle}"/>
+                            </Grid>
                             <ItemsControl x:Name="NewSongsGrid">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -1732,7 +1735,7 @@
                             </Grid>
                         </Button>
 
-                        <Button x:Name="NavDailyBtn" Height="38" Padding="0" Margin="0,1,10,1" HorizontalContentAlignment="Stretch" Visibility="Collapsed"
+                        <Button x:Name="NavDailyBtn" Height="38" Padding="0" Margin="0,1,10,1" HorizontalContentAlignment="Stretch"
                                 ToolTip="每日推荐" Style="{StaticResource NavButtonStyle}" Click="NavDaily_Click">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -1755,7 +1758,7 @@
                             </Grid>
                         </Button>
 
-                        <Button x:Name="NavRoamBtn" Height="38" Padding="0" Margin="0,1,10,1" HorizontalContentAlignment="Stretch" Visibility="Collapsed"
+                        <Button x:Name="NavRoamBtn" Height="38" Padding="0" Margin="0,1,10,1" HorizontalContentAlignment="Stretch"
                                 ToolTip="歌曲漫游（直接进入沉浸歌词播放）" Style="{StaticResource NavButtonStyle}" Click="NavRoam_Click">
                             <Grid>
                                 <Grid.ColumnDefinitions>
