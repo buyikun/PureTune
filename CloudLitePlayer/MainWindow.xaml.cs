@@ -1308,25 +1308,6 @@ public partial class MainWindow : Window
         }
     }
 
-            var news = newTask.Result;
-            if (news.Count > 0)
-            {
-                _newSongs.Clear();
-                foreach (var s in news) _newSongs.Add(s);
-            }
-            RetryDiscoverBtn.Visibility = list.Count == 0 && news.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        }
-        catch (Exception ex)
-        {
-            RetryDiscoverBtn.Visibility = Visibility.Visible;
-            if (showSpinner) ShowToast($"加载推荐内容失败：{ex.Message}");
-        }
-        finally
-        {
-            if (loadingGen != 0) EndLoading(loadingGen);
-        }
-    }
-
     /// <summary>将官方排行榜封面替换为各榜第 1 首歌曲的高清专辑封面。</summary>
     private async Task EnrichTopListCoversAsync(List<PlaylistItem> charts)
     {
