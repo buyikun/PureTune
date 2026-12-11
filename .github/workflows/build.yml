@@ -3,6 +3,9 @@ name: build
 on:
   push:
   pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
 
 jobs:
   build:
@@ -13,4 +16,33 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Build Release
-        run: dotnet build CloudLitePlayer/CloudLitePlayer.csproj -c Release
+        run: dotnet build CloudLitePlayer/CloudLitePlayer.csproj -c Release -p:EnableWindowsTargeting=true
+      - name: Publish app payload
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          dotnet publish CloudLitePlayer/CloudLitePlayer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:EnableWindowsTargeting=true -o package/app
+          New-Item -ItemType Directory -Force package/runtime | Out-Null
+          Invoke-WebRequest https://builds.dotnet.microsoft.com/dotnet/10.0.0/windowsdesktop-runtime-10.0.0-win-x64.exe -OutFile package/runtime/dotnet-runtime.exe
+          @'
+          ;!@Install@!UTF-8!
+          RunProgram="app\PureTune.exe --install"
+          ;!@InstallEnd@!
+          '@ | Set-Content package/sfx.txt -Encoding utf8
+          Push-Location package
+          7z a -t7z payload.7z app runtime
+          Pop-Location
+          $sfx = Join-Path ${env:ProgramFiles} '7-Zip\7zS.sfx'
+          if (!(Test-Path $sfx)) { throw "7-Zip SFX module not found: $sfx" }
+          cmd /c "copy /b `"$sfx`"+package/sfx.txt+package/payload.7z package/PureTune-Setup.exe"
+      - name: Upload installer
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PureTune-Setup
+          path: package/PureTune-Setup.exe
+      - name: Attach installer to GitHub Release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload ${{ github.event.release.tag_name }} package/PureTune-Setup.exe --clobber

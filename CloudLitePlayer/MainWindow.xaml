@@ -8,7 +8,7 @@
         Width="1160" Height="740"
         MinWidth="920" MinHeight="600"
         WindowStartupLocation="CenterScreen"
-        Background="#09090D"
+        Background="#FFFFFFFF"
         TextOptions.TextFormattingMode="Display"
         TextOptions.TextRenderingMode="ClearType"
         RenderOptions.BitmapScalingMode="Linear"
@@ -319,7 +319,7 @@
 
                     <!-- Rich Apple Music Discover Home (Full-bleed viewport: Padding=0 on ScrollViewer so cards visibly scroll behind BOTH left sidebar & bottom pill!) -->
                     <ScrollViewer x:Name="DiscoverView" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0">
-                        <StackPanel Margin="292,32,24,104">
+                        <StackPanel Margin="292,50,24,116">
                             <!-- Personalized Date & Greeting -->
                             <TextBlock x:Name="DiscoverDateText" Text="12月7日" FontSize="12" Foreground="{DynamicResource ThemeTextSecondary}"/>
                             <TextBlock x:Name="DiscoverGreetingText" Text="晚上好" FontSize="28" FontWeight="Bold"
@@ -342,9 +342,9 @@
                                     BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1">
                                 <Border.Background>
                                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.9">
-                                        <GradientStop x:Name="DailyBannerBg1" Color="#354732" Offset="0"/>
-                                        <GradientStop x:Name="DailyBannerBg2" Color="#263629" Offset="0.55"/>
-                                        <GradientStop x:Name="DailyBannerBg3" Color="#202923" Offset="1"/>
+                                        <GradientStop x:Name="DailyBannerBg1" Color="#F5F5F7" Offset="0"/>
+                                        <GradientStop x:Name="DailyBannerBg2" Color="#F4F4F6" Offset="0.55"/>
+                                        <GradientStop x:Name="DailyBannerBg3" Color="#F1F1F4" Offset="1"/>
                                     </LinearGradientBrush>
                                 </Border.Background>
                                 <Grid x:Name="DailyBannerClipHost" SizeChanged="DailyBannerClipHost_SizeChanged">
@@ -453,20 +453,6 @@
                                             </Border>
                                         </Grid>
                                     </Grid>
-                                </Grid>
-                            </Border>
-
-                            <Border Margin="0,0,0,22" Padding="18,14" CornerRadius="14" Background="{DynamicResource ThemeSurfaceBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1">
-                                <Grid>
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <StackPanel>
-                                        <TextBlock Text="你的音乐空间" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextPrimary}"/>
-                                        <TextBlock x:Name="HomeLibrarySummaryText" Text="本地曲库、下载与私人曲库同步都在这里管理。" Margin="0,5,0,0" FontSize="12" Foreground="{DynamicResource ThemeTextSecondary}"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button Content="本地曲库" Padding="12,7" Margin="0,0,8,0" Style="{StaticResource IconButtonStyle}" Click="NavLocalLibrary_Click"/>
-                                        <Button Content="下载管理" Padding="12,7" Style="{StaticResource IconButtonStyle}" Click="NavDownloads_Click"/>
-                                    </StackPanel>
                                 </Grid>
                             </Border>
 
@@ -2999,7 +2985,7 @@
             </Border>
         </Grid>
 
-        <!-- Centered Theme-Aware Settings Modal (6 Designer Palettes + Pause Fade + Performance + Accounts) -->
+        <!-- Centered Settings Modal (Original White and Red Theme + Playback + Accounts) -->
         <Grid x:Name="SettingsOverlay" Visibility="Collapsed" Background="#5A0B0E18"
               shell:WindowChrome.IsHitTestVisibleInChrome="True"
               MouseLeftButtonDown="SettingsBackdrop_MouseDown">
@@ -3048,7 +3034,7 @@
                             <TextBlock x:Name="SettingsCategoryTitle" Text="外观" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource ThemeTextPrimary}" Margin="2,0,0,12"/>
                             <!-- Section 1: Designer Color Palettes & Visuals -->
                             <StackPanel x:Name="SettingsAppearancePage">
-                            <TextBlock Text="外观与设计师配色" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextSecondary}" Margin="4,0,0,8"/>
+                            <TextBlock Text="原版白底红色主题" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextSecondary}" Margin="4,0,0,8"/>
                             <Border Background="{DynamicResource ThemeSettingsCardBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="14" Margin="0,0,0,16">
                                 <StackPanel>
                                     <UniformGrid Columns="3" Margin="0,0,0,10">
@@ -3074,7 +3060,7 @@
                                             </Button.Template>
                                         </Button>
                                         <!-- 2. PureWhite (Crisp white + cobalt) -->
-                                        <Button x:Name="ThemeCardPorcelain" Tag="Porcelain" Margin="3,0,3,8" Padding="10,9" Cursor="Hand"
+                                        <Button Visibility="Collapsed" x:Name="ThemeCardPorcelain" Tag="Porcelain" Margin="3,0,3,8" Padding="10,9" Cursor="Hand"
                                                 Background="{DynamicResource ThemeSettingsBgBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1.2"
                                                 Click="ThemePreset_Click">
                                             <Button.Template>
@@ -3095,7 +3081,7 @@
                                             </Button.Template>
                                         </Button>
                                         <!-- 3. WarmSand (Gallery warm paper) -->
-                                        <Button x:Name="ThemeCardWarmSand" Tag="WarmSand" Margin="6,0,0,8" Padding="10,9" Cursor="Hand"
+                                        <Button Visibility="Collapsed" x:Name="ThemeCardWarmSand" Tag="WarmSand" Margin="6,0,0,8" Padding="10,9" Cursor="Hand"
                                                 Background="{DynamicResource ThemeSettingsBgBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1.2"
                                                 Click="ThemePreset_Click">
                                             <Button.Template>
@@ -3116,7 +3102,7 @@
                                             </Button.Template>
                                         </Button>
                                         <!-- 4. Carbon (Pure 0-saturation neutral graphite) -->
-                                        <Button x:Name="ThemeCardCarbon" Tag="Carbon" Margin="0,0,6,0" Padding="10,9" Cursor="Hand"
+                                        <Button Visibility="Collapsed" x:Name="ThemeCardCarbon" Tag="Carbon" Margin="0,0,6,0" Padding="10,9" Cursor="Hand"
                                                 Background="{DynamicResource ThemeSettingsBgBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1.2"
                                                 Click="ThemePreset_Click">
                                             <Button.Template>
@@ -3137,7 +3123,7 @@
                                             </Button.Template>
                                         </Button>
                                         <!-- 5. PureBlack (OLED pure black + crisp red) -->
-                                        <Button x:Name="ThemeCardPureBlack" Tag="PureBlack" Margin="3,0,3,0" Padding="10,9" Cursor="Hand"
+                                        <Button Visibility="Collapsed" x:Name="ThemeCardPureBlack" Tag="PureBlack" Margin="3,0,3,0" Padding="10,9" Cursor="Hand"
                                                 Background="{DynamicResource ThemeSettingsBgBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1.2"
                                                 Click="ThemePreset_Click">
                                             <Button.Template>
@@ -3158,7 +3144,7 @@
                                             </Button.Template>
                                         </Button>
                                         <!-- 6. Dynamic -->
-                                        <Button x:Name="ThemeCardDynamic" Tag="Dynamic" Margin="6,0,0,0" Padding="10,9" Cursor="Hand"
+                                        <Button Visibility="Collapsed" x:Name="ThemeCardDynamic" Tag="Dynamic" Margin="6,0,0,0" Padding="10,9" Cursor="Hand"
                                                 Background="{DynamicResource ThemeSettingsBgBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1.2"
                                                 Click="ThemePreset_Click">
                                             <Button.Template>
@@ -3364,7 +3350,11 @@
                                         <Border Background="{DynamicResource ThemeSurfaceBrush}" CornerRadius="6" Padding="7,3" Margin="0,0,0,6"><TextBlock Text="Ctrl + 滚轮  桌面歌词字号" FontSize="11" Foreground="{DynamicResource ThemeTextPrimary}"/></Border>
                                     </WrapPanel>
                                     <Grid>
-                                        <TextBlock Text="PureTune v1.0 · .NET 10 Native WPF · BASS Gapless Engine" FontSize="11" Foreground="{DynamicResource ThemeTextSecondary}" VerticalAlignment="Center"/>
+                                        <StackPanel>
+                                            <TextBlock x:Name="AppVersionText" Text="PureTune · .NET 10 Native WPF · BASS Gapless Engine" FontSize="11" Foreground="{DynamicResource ThemeTextSecondary}"/>
+                                            <TextBlock x:Name="UpdateStatusText" Text="当前版本 · 尚未检查更新" FontSize="10.5" Foreground="{DynamicResource ThemeTextSecondary}" Margin="0,7,0,0"/>
+                                            <Button x:Name="CheckUpdateBtn" Content="检查更新" HorizontalAlignment="Left" Padding="10,4" Margin="0,8,0,0" Style="{StaticResource IconButtonStyle}" Click="CheckUpdate_Click"/>
+                                        </StackPanel>
                                         <Button HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,2" ToolTip="打开 GitHub 仓库：https://github.com/buyikun/PureTune" Style="{StaticResource IconButtonStyle}" Click="OpenGitHubRepo_Click"><TextBlock Text="by i-han9 · GitHub ↗" FontSize="11" Foreground="{DynamicResource ThemeTextSecondary}"/></Button>
                                     </Grid>
                                     </StackPanel>

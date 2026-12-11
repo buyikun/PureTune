@@ -60,7 +60,7 @@ public partial class InstallerWindow : Window
     private void ApplyInstallDir(string dir)
     {
         _installDir = dir.TrimEnd('\\');
-        _targetExe = Path.Combine(_installDir, "CloudLitePlayer.exe");
+        _targetExe = Path.Combine(_installDir, "app", "PureTune.exe");
         _isUpgrade = File.Exists(_targetExe);
 
         PathText.Text = _installDir;
@@ -92,8 +92,8 @@ public partial class InstallerWindow : Window
         {
             var chosen = dlg.FolderName;
             // Automatically append \CloudLitePlayer if user picks a root or generic folder
-            if (!chosen.EndsWith("CloudLitePlayer", StringComparison.OrdinalIgnoreCase) &&
-                !File.Exists(Path.Combine(chosen, "CloudLitePlayer.exe")))
+            if (!chosen.EndsWith("PureTune", StringComparison.OrdinalIgnoreCase) &&
+                !File.Exists(Path.Combine(chosen, "app", "PureTune.exe")))
             {
                 chosen = Path.Combine(chosen, "CloudLitePlayer");
             }
@@ -113,7 +113,7 @@ public partial class InstallerWindow : Window
             SetProgress(0.20, "正在关闭运行中的旧版本...");
             await Task.Run(() =>
             {
-                foreach (var proc in Process.GetProcessesByName("CloudLitePlayer"))
+                foreach (var proc in Process.GetProcessesByName("PureTune"))
                 {
                     if (proc.Id == selfPid) continue;
                     try
@@ -126,20 +126,35 @@ public partial class InstallerWindow : Window
             });
             await Task.Delay(350);
 
-            // 2. Copy self cleanly to selected install location (atomic replace)
+            // 2. Copy the complete app/runtime payload, preserving user data outside installDir.
             SetProgress(0.55, _isUpgrade ? "正在原地覆盖更新程序..." : "正在安装程序文件...");
             Directory.CreateDirectory(_installDir);
 
+            var runtimeInstaller = Path.Combine(AppContext.BaseDirectory, "runtime", "dotnet-runtime.exe");
+            if (File.Exists(runtimeInstaller))
+            {
+                SetProgress(0.35, "正在安装 .NET Desktop Runtime...");
+                var runtimeProcess = Process.Start(new ProcessStartInfo(runtimeInstaller, "/install /quiet /norestart") { UseShellExecute = true });
+                if (runtimeProcess != null)
+                {
+                    await runtimeProcess.WaitForExitAsync();
+                    if (runtimeProcess.ExitCode is not 0 and not 3010)
+                        throw new InvalidOperationException($".NET Desktop Runtime 安装失败（{runtimeProcess.ExitCode}）");
+                }
+            }
+
             await Task.Run(() =>
             {
-                if (string.IsNullOrEmpty(_selfExe) || !File.Exists(_selfExe))
-                    throw new InvalidOperationException("无法定位当前安装包文件");
-
-                if (!string.Equals(Path.GetFullPath(_selfExe), Path.GetFullPath(_targetExe), StringComparison.OrdinalIgnoreCase))
+                var sourceRoot = AppContext.BaseDirectory;
+                var sourceApp = Path.Combine(sourceRoot, "app");
+                if (!Directory.Exists(sourceApp)) throw new InvalidOperationException("安装包缺少 app 目录");
+                foreach (var sourceFile in Directory.EnumerateFiles(sourceApp, "*", SearchOption.AllDirectories))
                 {
-                    var tempTarget = _targetExe + ".new";
-                    File.Copy(_selfExe, tempTarget, overwrite: true);
-                    File.Move(tempTarget, _targetExe, overwrite: true);
+                    var relative = Path.GetRelativePath(sourceApp, sourceFile);
+                    if (relative.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase)) continue;
+                    var destination = Path.Combine(_installDir, "app", relative);
+                    Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                    File.Copy(sourceFile, destination, overwrite: true);
                 }
             });
 
@@ -162,8 +177,9 @@ public partial class InstallerWindow : Window
                     Environment.GetFolderPath(Environment.SpecialFolder.Programs),
                     "CloudLite Music.lnk");
 
-                CreateShortcut(desktopLnk, _targetExe, _installDir, "CloudLite Music 轻量网易云播放器");
-                CreateShortcut(startMenuLnk, _targetExe, _installDir, "CloudLite Music 轻量网易云播放器");
+                var appDir = Path.GetDirectoryName(_targetExe)!;
+                CreateShortcut(desktopLnk, _targetExe, appDir, "PureTune 音乐播放器");
+                CreateShortcut(startMenuLnk, _targetExe, appDir, "PureTune 音乐播放器");
             });
 
             SetProgress(1.0, _isUpgrade ? "更新完成！正在启动最新版本..." : "安装完成！正在启动 CloudLite Music...");
@@ -172,7 +188,7 @@ public partial class InstallerWindow : Window
             Process.Start(new ProcessStartInfo
             {
                 FileName = _targetExe,
-                WorkingDirectory = _installDir,
+                WorkingDirectory = Path.GetDirectoryName(_targetExe)!,
                 UseShellExecute = true
             });
 

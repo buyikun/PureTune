@@ -71,6 +71,7 @@ public partial class MainWindow : Window
     private readonly QQMusicApiClient _qq = new();
     private readonly CatalogSearchService _catalogSearch;
     private readonly LxScriptStore _lxScripts = new();
+    private readonly ReleaseUpdateService _releaseUpdates = new();
     private readonly LxPlaybackService _lxPlayback;
     private readonly LibraryWorkspaceService _library = new();
     private readonly Dictionary<string, FavoriteSyncRecord> _favoriteSyncMap =
@@ -323,7 +324,6 @@ public partial class MainWindow : Window
         PreviewKeyDown += Window_PreviewKeyDown;
 
         LoadAndApplySettings();
-        UpdateHomeLibrarySummary();
     }
 
     private void LoadAndApplySettings()
@@ -486,16 +486,11 @@ public partial class MainWindow : Window
         catch (Exception ex) { ShowToast($"远端同步失败：{ex.Message}"); }
     }
 
-    private void UpdateHomeLibrarySummary()
-    {
-        if (HomeLibrarySummaryText != null) HomeLibrarySummaryText.Text = $"本地索引 {_library.LocalTracks.Count} 首 · 下载 {_library.Downloads.Count} 首 · 曲库和管理入口已就绪";
-    }
-
     private void ScanLocalLibrary_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFolderDialog { Title = "选择要扫描的音乐文件夹", Multiselect = false };
         if (dialog.ShowDialog(this) != true) return;
-        var count = _library.Scan([dialog.FolderName]); NavLocalLibrary_Click(sender, e); UpdateHomeLibrarySummary(); ShowToast($"扫描完成，新增 {count} 首");
+        var count = _library.Scan([dialog.FolderName]); NavLocalLibrary_Click(sender, e); ShowToast($"扫描完成，新增 {count} 首");
     }
 
     private void AddLocalFiles_Click(object sender, RoutedEventArgs e)
@@ -503,13 +498,13 @@ public partial class MainWindow : Window
         var dialog = new OpenFileDialog { Filter = "音频文件|*.mp3;*.flac;*.wav;*.m4a;*.aac;*.ogg;*.opus;*.wma", Multiselect = true };
         if (dialog.ShowDialog() != true) return;
         foreach (var file in dialog.FileNames) _library.AddLocalFile(file);
-        NavLocalLibrary_Click(sender, e); UpdateHomeLibrarySummary();
+        NavLocalLibrary_Click(sender, e);
     }
 
     private void RemoveLocalEntry_Click(object sender, RoutedEventArgs e)
     {
         if (WorkspaceList.SelectedItem is not LocalAudioEntry item) { ShowToast("请选择本地曲目"); return; }
-        _library.RemoveLocal(item, deleteFile: false); NavLocalLibrary_Click(sender, e); UpdateHomeLibrarySummary();
+        _library.RemoveLocal(item, deleteFile: false); NavLocalLibrary_Click(sender, e);
     }
 
     private async void ImportPlaylist_Click(object sender, RoutedEventArgs e)
@@ -563,7 +558,7 @@ public partial class MainWindow : Window
             var entry = new DownloadEntry { TrackName = track.Name, Artist = track.Artists, Source = track.SourceName, LXSourceId = track.LXSourceId, LXTrackId = track.LXTrackId, ExternalId = track.ExternalId, ExternalSongId = track.ExternalSongId, MediaMid = track.MediaMid, ExternalAlbumId = track.ExternalAlbumId, TrackId = track.Id, DurationMs = track.DurationMs, Url = url };
             var progress = new Progress<long>(bytes => entry.Bytes = bytes);
             var result = await _library.StartDownloadAsync(track, url, entry, progress);
-            ShowToast($"已下载：{result.TrackName}"); NavDownloads_Click(sender, e); UpdateHomeLibrarySummary();
+            ShowToast($"已下载：{result.TrackName}"); NavDownloads_Click(sender, e);
         }
         catch (Exception ex) { MessageBox.Show($"下载失败：{ex.Message}", "下载管理", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
@@ -5746,20 +5741,20 @@ public partial class MainWindow : Window
     private void ApplyShellTextContrast(bool isLight, Color accent, bool isPureNeutral = true)
     {
         var res = Application.Current.Resources;
-        res["ThemeAccentBrush"] = FreezeBrush(isLight ? Color.FromRgb(47, 133, 123) : Color.FromRgb(122, 223, 210));
-        var sharedAccent = isLight ? Color.FromRgb(47, 133, 123) : Color.FromRgb(122, 223, 210);
+        res["ThemeAccentBrush"] = FreezeBrush(accent);
+        var sharedAccent = accent;
         res["ThemeAccentSoftBrush"] = FreezeBrush(Color.FromArgb(isLight ? (byte)20 : (byte)36, sharedAccent.R, sharedAccent.G, sharedAccent.B));
 
         if (isLight)
         {
-            res["ThemeSettingsBgBrush"] = FreezeBrush(Color.FromRgb(248, 250, 242));
-            res["ThemeSettingsCardBrush"] = FreezeBrush(Color.FromRgb(230, 237, 224));
-            res["ThemeTextPrimary"] = FreezeBrush(Color.FromRgb(24, 34, 22));
-            res["ThemeTextSecondary"] = FreezeBrush(Color.FromRgb(99, 114, 87));
-            res["ThemeIconFill"] = FreezeBrush(Color.FromRgb(32, 41, 35));
-            res["ThemeSurfaceBrush"] = FreezeBrush(Color.FromRgb(255, 254, 249));
-            res["ThemeBorderBrush"] = FreezeBrush(Color.FromRgb(203, 213, 194));
-            res["ThemeHoverBrush"] = FreezeBrush(Color.FromRgb(230, 237, 224));
+            res["ThemeSettingsBgBrush"] = FreezeBrush(Color.FromRgb(255, 255, 255));
+            res["ThemeSettingsCardBrush"] = FreezeBrush(Color.FromRgb(247, 247, 248));
+            res["ThemeTextPrimary"] = FreezeBrush(Color.FromRgb(24, 24, 27));
+            res["ThemeTextSecondary"] = FreezeBrush(Color.FromRgb(113, 113, 122));
+            res["ThemeIconFill"] = FreezeBrush(Color.FromRgb(63, 63, 70));
+            res["ThemeSurfaceBrush"] = FreezeBrush(Color.FromRgb(255, 255, 255));
+            res["ThemeBorderBrush"] = FreezeBrush(Color.FromArgb(26, 0, 0, 0));
+            res["ThemeHoverBrush"] = FreezeBrush(Color.FromRgb(240, 240, 242));
             res["ThemeTrackBgBrush"] = FreezeBrush(Color.FromArgb(28, 0, 0, 0));
             res["ThemeTrackFillBrush"] = FreezeBrush(sharedAccent);
             res["ThemeScrollTrackBrush"] = FreezeBrush(Color.FromArgb(10, 0, 0, 0));
@@ -7053,15 +7048,8 @@ public partial class MainWindow : Window
 
     private void ApplyThemePreset(string preset, bool save)
     {
-        // 兼容旧配置名称平滑映射到纯中性高对比配色方案
-        preset = preset switch
-        {
-            "PureWhite" => "RosePaper",
-            "Obsidian" or "Ocean" or "Velvet" => "Carbon",
-            "MidnightTeal" or "Emerald" => "PureBlack",
-            "Porcelain" or "RosePaper" or "WarmSand" or "Carbon" or "PureBlack" or "Dynamic" => preset,
-            _ => "RosePaper"
-        };
+        // PureTune keeps its original white and red visual system across all pages.
+        preset = "RosePaper";
 
         _settings.ThemePreset = preset;
         CurrentThemeText.Text = preset switch
@@ -7148,6 +7136,7 @@ public partial class MainWindow : Window
 
     private void RefreshSettingsDynamicInfo()
     {
+        if (AppVersionText != null) AppVersionText.Text = $"PureTune v{_releaseUpdates.CurrentVersion} · .NET 10 Native WPF · BASS Gapless Engine";
         UpdateQualityBadgeTexts();
         UpdateThemeCardHighlights();
         UpdateFadePresetVisuals();
@@ -7183,6 +7172,30 @@ public partial class MainWindow : Window
         SettingsQQEntitlementText.Text = _qq.HasCookie
             ? $"登录：已登录 · 播放：可请求 · 会员权益：{(_qq.IsVip ? _qq.VipLabel + "（会员标记已观察，未验证权益/期限）" : "未知/未验证")}"
             : "登录：未登录 · 播放：未就绪 · 会员权益：未知";
+    }
+
+    private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        CheckUpdateBtn.IsEnabled = false;
+        UpdateStatusText.Text = "正在检查 GitHub Releases…";
+        try
+        {
+            var info = await _releaseUpdates.CheckLatestAsync();
+            if (!info.IsUpdateAvailable)
+            {
+                UpdateStatusText.Text = $"当前版本 v{info.CurrentVersion} · 已是最新版 v{info.LatestVersion}";
+                return;
+            }
+            UpdateStatusText.Text = $"发现最新版 v{info.LatestVersion}（当前 v{info.CurrentVersion}）";
+            var target = info.DownloadUrl ?? info.ReleaseUrl;
+            if (MessageBox.Show(this, $"发现 PureTune v{info.LatestVersion}，是否打开下载页面？", "发现更新", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+                Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusText.Text = $"检查更新失败：{ex.Message}";
+        }
+        finally { CheckUpdateBtn.IsEnabled = true; }
     }
 
     private void RefreshLiveDiskCacheLabel()

@@ -4,17 +4,17 @@
              xmlns:sys="clr-namespace:System;assembly=mscorlib">
     <Application.Resources>
         <ResourceDictionary>
-            <!-- Shared forest / cream palette from docs/design-system.md -->
-            <Color x:Key="BgWindowColor">#182216</Color>
-            <Color x:Key="BgSidebarColor">#202923</Color>
-            <Color x:Key="BgCardColor">#263629</Color>
-            <Color x:Key="BgHoverColor">#354732</Color>
-            <Color x:Key="AccentColor">#7ADFD2</Color>
-            <Color x:Key="AccentHoverColor">#66DDE5</Color>
-            <Color x:Key="TextPrimaryColor">#F8FAF2</Color>
-            <Color x:Key="TextSecondaryColor">#AAB6A3</Color>
-            <Color x:Key="TextMutedColor">#7F8C78</Color>
-            <Color x:Key="BorderSubtleColor">#18FFFFFF</Color>
+            <!-- PureTune original white and red visual system -->
+            <Color x:Key="BgWindowColor">#FFFFFFFF</Color>
+            <Color x:Key="BgSidebarColor">#FFFCFCFC</Color>
+            <Color x:Key="BgCardColor">#FFF5F5F7</Color>
+            <Color x:Key="BgHoverColor">#FFF0F0F2</Color>
+            <Color x:Key="AccentColor">#FFFA2D48</Color>
+            <Color x:Key="AccentHoverColor">#FFE6324E</Color>
+            <Color x:Key="TextPrimaryColor">#FF18181B</Color>
+            <Color x:Key="TextSecondaryColor">#FF71717A</Color>
+            <Color x:Key="TextMutedColor">#FF9A9AA2</Color>
+            <Color x:Key="BorderSubtleColor">#16000000</Color>
             <!-- Shared cross-platform semantic tokens (see docs/design-system.md) -->
             <sys:Double x:Key="Space1">4</sys:Double>
             <sys:Double x:Key="Space2">8</sys:Double>
@@ -40,23 +40,23 @@
             <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource TextMutedColor}"/>
             <SolidColorBrush x:Key="BorderSubtleBrush" Color="{StaticResource BorderSubtleColor}"/>
 
-            <!-- Dynamic Light / Dark Theme Tokens (Updated live across all 6 designer palettes) -->
-            <SolidColorBrush x:Key="ThemeAccentBrush" Color="#7ADFD2"/>
-            <SolidColorBrush x:Key="ThemeAccentSoftBrush" Color="#247ADFD2"/>
-            <SolidColorBrush x:Key="ThemeSettingsBgBrush" Color="#FC182216"/>
-            <SolidColorBrush x:Key="ThemeSettingsCardBrush" Color="#FF202923"/>
-            <SolidColorBrush x:Key="ThemeTextPrimary" Color="#F8FAF2"/>
-            <SolidColorBrush x:Key="ThemeTextSecondary" Color="#AAB6A3"/>
-            <SolidColorBrush x:Key="ThemeIconFill" Color="#E6EDE0"/>
-            <SolidColorBrush x:Key="ThemeSurfaceBrush" Color="#FF202923"/>
-            <SolidColorBrush x:Key="ThemeBorderBrush" Color="#335F7359"/>
-            <SolidColorBrush x:Key="ThemeHoverBrush" Color="#FF354732"/>
-            <SolidColorBrush x:Key="ThemeTrackBgBrush" Color="#2CFFFFFF"/>
-            <SolidColorBrush x:Key="ThemeTrackFillBrush" Color="#F0F0F5"/>
+            <!-- Fixed white and red visual tokens -->
+            <SolidColorBrush x:Key="ThemeAccentBrush" Color="#FFFA2D48"/>
+            <SolidColorBrush x:Key="ThemeAccentSoftBrush" Color="#1AFA2D48"/>
+            <SolidColorBrush x:Key="ThemeSettingsBgBrush" Color="#FFFFFFFF"/>
+            <SolidColorBrush x:Key="ThemeSettingsCardBrush" Color="#FFF7F7F8"/>
+            <SolidColorBrush x:Key="ThemeTextPrimary" Color="#FF18181B"/>
+            <SolidColorBrush x:Key="ThemeTextSecondary" Color="#FF71717A"/>
+            <SolidColorBrush x:Key="ThemeIconFill" Color="#FF3F3F46"/>
+            <SolidColorBrush x:Key="ThemeSurfaceBrush" Color="#FFFFFFFF"/>
+            <SolidColorBrush x:Key="ThemeBorderBrush" Color="#1A000000"/>
+            <SolidColorBrush x:Key="ThemeHoverBrush" Color="#FFF0F0F2"/>
+            <SolidColorBrush x:Key="ThemeTrackBgBrush" Color="#22000000"/>
+            <SolidColorBrush x:Key="ThemeTrackFillBrush" Color="#FFFA2D48"/>
             <!-- 滚动条：轨道极淡、滑块足够亮，浅色主题下会换成黑色系（见 ApplyShellTextContrast） -->
-            <SolidColorBrush x:Key="ThemeScrollTrackBrush" Color="#18FFFFFF"/>
-            <SolidColorBrush x:Key="ThemeScrollThumbBrush" Color="#5CFFFFFF"/>
-            <SolidColorBrush x:Key="ThemeScrollThumbHoverBrush" Color="#B3FFFFFF"/>
+            <SolidColorBrush x:Key="ThemeScrollTrackBrush" Color="#0A000000"/>
+            <SolidColorBrush x:Key="ThemeScrollThumbBrush" Color="#40000000"/>
+            <SolidColorBrush x:Key="ThemeScrollThumbHoverBrush" Color="#78000000"/>
 
             <!-- Apple Music Style Vector Geometries (24x24 viewbox) -->
             <Geometry x:Key="IconPlayGeometry">M 6.5,4.2 C 6.5,3.0 7.8,2.3 8.8,2.9 L 20.2,10.7 C 21.1,11.3 21.1,12.7 20.2,13.3 L 8.8,21.1 C 7.8,21.7 6.5,21.0 6.5,19.8 Z</Geometry>
