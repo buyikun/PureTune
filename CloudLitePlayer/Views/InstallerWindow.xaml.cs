@@ -24,6 +24,17 @@ public partial class InstallerWindow : Window
         _selfExe = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
         var initialDir = ResolveInitialInstallDir();
         ApplyInstallDir(initialDir);
+
+        // 升级场景全自动：打开即覆盖更新并重启，不再等用户点按钮；首次安装才停在向导选目录。
+        if (_isUpgrade)
+        {
+            SubtitleText.Text = "正在自动覆盖更新，登录状态与设置 100% 保留…";
+            Loaded += async (_, _) =>
+            {
+                await Task.Delay(400);
+                ActionBtn_Click(this, new RoutedEventArgs());
+            };
+        }
     }
 
     private static string ResolveInitialInstallDir()
