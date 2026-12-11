@@ -4681,6 +4681,22 @@ public partial class MainWindow : Window
         catch (Exception ex) { ShowToast($"切换音源失败：{ex.Message}"); }
     }
 
+    private async Task ResumePositionWithRetryAsync(TrackItem track, TimeSpan position, CancellationToken ct)
+    {
+        // 起播瞬间流可能还没打开，seek 会静默失败；重试直到位置真正跳过去
+        for (int i = 0; i < 10 && !ct.IsCancellationRequested; i++)
+        {
+            await Task.Delay(i == 0 ? 400 : 700, ct).ConfigureAwait(true);
+            if (_player.CurrentTrack?.CatalogTrackKey != track.CatalogTrackKey) return;
+            if (Math.Abs((_player.Position - position).TotalSeconds) < 3)
+            {
+                ShowToast($"已恢复到上次进度 {FormatTime(position)}");
+                return;
+            }
+            _player.Seek(position);
+        }
+    }
+
     private async Task PlayTrackAsync(TrackItem track)
     {
         HideWorkspace();
@@ -4757,8 +4773,7 @@ public partial class MainWindow : Window
             if (_pendingResume is { } pending && pending.TrackKey == track.CatalogTrackKey)
             {
                 _pendingResume = null;
-                _player.Seek(pending.Position);
-                ShowToast($"已恢复到上次进度 {FormatTime(pending.Position)}");
+                _ = ResumePositionWithRetryAsync(track, pending.Position, ct);
             }
 
             // 封面/歌词失败绝不该变成未处理异常
