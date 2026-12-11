@@ -9,5 +9,8 @@
     <Compile Include="../../CloudLitePlayer/Services/DiagnosticLogger.cs" Link="DiagnosticLogger.cs" />
     <Compile Include="../../CloudLitePlayer/Services/LxPlaybackService.cs" Link="LxPlaybackService.cs" />
     <Compile Include="../../CloudLitePlayer/Services/DailyRecommendationService.cs" Link="DailyRecommendationService.cs" />
+    <Compile Include="../../CloudLitePlayer/Services/AccountEntitlementState.cs" Link="AccountEntitlementState.cs" />
+    <Compile Include="../../CloudLitePlayer/Services/KugouSearchAdapter.cs" Link="KugouSearchAdapter.cs" />
+    <Compile Include="../../CloudLitePlayer/Services/BatchImportSummary.cs" Link="BatchImportSummary.cs" />
   </ItemGroup>
 </Project>

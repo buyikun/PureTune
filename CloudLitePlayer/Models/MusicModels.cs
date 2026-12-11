@@ -215,6 +215,7 @@ public class TrackItem : INotifyPropertyChanged
                 : $"{CoverUrl}{(CoverUrl.Contains('?') ? "&" : "?")}param=80y80");
     public long DurationMs { get; set; }
     public int Fee { get; set; }
+    public int QqSongType { get; set; }
     public int Index { get; set; }
 
     public string DurationText

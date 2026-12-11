@@ -228,6 +228,13 @@ public class NeteaseApiClient : IDisposable
 
     #region Playlists, Daily Recommend & Search
 
+    public async Task<bool> AddSongToPlaylistAsync(long playlistId, long songId, CancellationToken ct = default)
+    {
+        if (!CurrentUser.IsLoggedIn || playlistId <= 0 || songId <= 0) return false;
+        using var doc = await PostWeApiAsync("/weapi/playlist/manipulate/tracks", new { op = "add", pid = playlistId, tracks = $"[{songId}]" }, ct);
+        return doc.RootElement.TryGetProperty("code", out var code) && code.TryGetInt32(out var value) && value == 200;
+    }
+
     public async Task<List<PlaylistItem>> GetUserPlaylistsAsync(long userId, CancellationToken ct = default)
     {
         var list = new List<PlaylistItem>();

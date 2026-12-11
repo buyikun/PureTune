@@ -47,13 +47,14 @@ public sealed class CatalogSearchService(NeteaseApiClient netease, QQMusicApiCli
         using var doc = await JsonDocument.ParseAsync(limited, cancellationToken: ct);
         var root = doc.RootElement;
         var output = new List<TrackItem>();
-        IEnumerable<JsonElement> rows = source switch
+        if (source == "kg")
         {
-            "kw" => Array(root, "abslist"),
-            "kg" => Array(root, "data", "info"),
-            "mg" => Array(root, "songResultData", "result"),
-            _ => throw new InvalidOperationException("未知曲库来源")
-        };
+            var mapped = KugouSearchAdapter.Map(root, limit).ToList();
+            if (mapped.Count == 0) throw new InvalidOperationException("酷狗接口未返回可用歌曲");
+            foreach (var track in mapped) track.Id = StableLocalId(source, track.LXTrackId);
+            return mapped;
+        }
+        IEnumerable<JsonElement> rows = source switch { "kw" => Array(root, "abslist"), "mg" => Array(root, "songResultData", "result"), _ => throw new InvalidOperationException("未知曲库来源") };
         foreach (var row in rows.Take(limit))
         {
             string id = source switch { "kw" => S(row, "MUSICRID").Replace("MUSIC_", "", StringComparison.OrdinalIgnoreCase), "kg" => S(row, "hash"), _ => First(S(row, "copyrightId"), S(row, "contentId"), S(row, "id")) };

@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using CloudLitePlayer.Models;
 using CloudLitePlayer.Services;
+using System.Text.Json;
 
 static void Check(bool value, string message) { if (!value) throw new Exception(message); }
 var listener = new HttpListener();
@@ -47,6 +48,23 @@ Check(DailyRecommendationService.RecommendationDate(new DateTime(2026,1,2,5,59,0
 var wy = new[] { new TrackItem { LXSourceId="wy", LXTrackId="1", Name="Song!", Artists="A", DurationMs=10000 } };
 var tx = new[] { new TrackItem { LXSourceId="tx", LXTrackId="2", Name="song", Artists="a", DurationMs=12000 }, new TrackItem { LXSourceId="tx", LXTrackId="3", Name="Other", Artists="b", DurationMs=15000 } };
 Check(DailyRecommendationService.Merge(wy,tx).Select(x=>x.LXTrackId).SequenceEqual(["1","3"]), "recommendation dedup/interleave");
+var now = DateTimeOffset.Parse("2026-12-11T00:00:00Z");
+var verified = AccountEntitlementState.FromObserved("wy", true, true, true, "membership", now.AddDays(1));
+Check(verified.HasVerifiedMembershipAt(now), "verified entitlement accepted");
+Check(!AccountEntitlementState.FromObserved("wy", true, true, false).HasVerifiedMembershipAt(now), "unknown entitlement denied");
+Check(!AccountEntitlementState.FromObserved("wy", true, true, true, "membership", now.AddDays(-1)).HasVerifiedMembershipAt(now), "expired entitlement denied");
+var batch = BatchImportSummary.Count([(true,false,null), (false,true,null), (false,false,"bad metadata")]);
+Check(batch.Imported == 1 && batch.Duplicates == 1 && batch.Errors == 1, "batch import result summary");
+using (var kgDoc = JsonDocument.Parse("""
+    {"data":{"lists":[{"Grp":[{"FileHash":"ABC","HQFileHash":"HQ1","SongName":"Mapped","SingerName":"Singer","AlbumName":"Album","Duration":"123"},{"FileHash":"abc","SongName":"duplicate"}]},{"FileHash":"DEF","SQFileHash":"SQ2","SongName":"Second","SingerName":"Other","Duration":90}]}}
+"""))
+{
+    var mapped = KugouSearchAdapter.Map(kgDoc.RootElement);
+    Check(mapped.Count == 2 && mapped[0].CatalogTrackKey == "lx:kg:ABC" && mapped[0].DurationMs == 123000 && mapped[0].MediaMid == "HQ1", "Kugou group flatten/hash dedup/quality mapping");
+    Check(mapped[1].MediaMid == "SQ2" && mapped[1].DurationMs == 90000, "Kugou fallback quality and duration mapping");
+    var hashes = KugouSearchAdapter.QualityHashes(kgDoc.RootElement.GetProperty("data").GetProperty("lists")[0].GetProperty("Grp")[0]);
+    Check(hashes["128k"] == "ABC" && hashes["320k"] == "HQ1", "Kugou quality hash fields");
+}
 Console.WriteLine("LxScriptHarness: all checks passed");
 
 namespace CloudLitePlayer.Models

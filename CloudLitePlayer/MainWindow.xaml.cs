@@ -768,6 +768,54 @@ public partial class MainWindow : Window
         catch (Exception ex) { ShowToast($"添加音源失败：{ex.Message}"); }
     }
 
+    private void LxScriptAddFiles_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Filter = "洛雪音源脚本 (*.js;*.txt)|*.js;*.txt", CheckFileExists = true, Multiselect = true };
+        if (dialog.ShowDialog(this) != true) return;
+        var results = _lxScripts.ImportFiles(dialog.FileNames);
+        RefreshLxScripts();
+        var counts = BatchImportSummary.Count(results.Select(x => (x.Imported, x.Duplicate, x.Error)));
+        LxScriptBatchResultsText.Text = $"批量导入：成功 {counts.Imported}，重复跳过 {counts.Duplicates}，错误 {counts.Errors}\n" + string.Join("\n", results.Select(x => $"{System.IO.Path.GetFileName(x.Path)}：{(x.Imported ? "已导入" : x.Duplicate ? "重复跳过" : "失败 — " + x.Error)}"));
+        LxScriptBatchResultsText.Visibility = Visibility.Visible;
+    }
+
+    private async void TrackAddToPlaylist_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is TrackItem contextTrack) TracksListBox.SelectedItem = contextTrack;
+        if (TracksListBox.SelectedItem is not TrackItem track) { ShowToast("请先选择一首歌曲"); return; }
+        var platformNames = new List<string>();
+        if (_api.CurrentUser.IsLoggedIn) platformNames.Add("网易云");
+        if (_qq.HasCookie) platformNames.Add("QQ 音乐");
+        if (platformNames.Count == 0) { ShowToast("请先登录网易云或 QQ 音乐账号"); return; }
+        var platform = PromptChoice("选择平台", platformNames);
+        if (platform is null) return;
+        bool isQq = platform == "QQ 音乐";
+        var playlists = isQq ? await _qq.GetUserPlaylistsAsync() : await _api.GetUserPlaylistsAsync(_api.CurrentUser.UserId);
+        playlists = playlists.Where(p => p.IsMine && !(isQq && (p.ExternalId == "liked" || p.ExternalKind == 201))).ToList();
+        if (playlists.Count == 0) { ShowToast("没有可用的自建歌单，请先在对应平台创建歌单"); return; }
+        var name = PromptChoice("选择自建歌单", playlists.Select(p => p.Name).ToList());
+        if (name is null) return;
+        var target = playlists.First(p => p.Name == name);
+        bool success = false;
+        if (!isQq && track.LXSourceId == "wy" && long.TryParse(track.LXTrackId, out var wyId))
+            success = await _api.AddSongToPlaylistAsync(target.Id, wyId);
+        else if (isQq && track.LXSourceId == "tx" && long.TryParse(track.ExternalId, out var txId))
+            success = await _qq.AddSongToPlaylistAsync(target.ExternalId, target.ExternalKind, txId, track.QqSongType);
+        ShowToast(success ? $"已添加到「{target.Name}」" : $"云端添加失败，歌曲仍保留在本地。请确认歌曲与目标平台一致（{target.Name}）");
+    }
+
+    private string? PromptChoice(string title, List<string> choices)
+    {
+        var dialog = new Window { Owner = this, Title = title, Width = 340, Height = 170, WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize, Background = (System.Windows.Media.Brush)FindResource("ThemeSettingsBgBrush") };
+        var combo = new ComboBox { ItemsSource = choices, SelectedIndex = 0, Margin = new Thickness(16) };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var ok = new Button { Content = "确定", IsDefault = true, Width = 76, Margin = new Thickness(8) }; ok.Click += (_, _) => dialog.DialogResult = true;
+        var cancel = new Button { Content = "取消", IsCancel = true, Width = 76, Margin = new Thickness(8) };
+        buttons.Children.Add(ok); buttons.Children.Add(cancel);
+        var panel = new StackPanel(); panel.Children.Add(combo); panel.Children.Add(buttons); dialog.Content = panel;
+        return dialog.ShowDialog() == true ? combo.SelectedItem?.ToString() : null;
+    }
+
     private void LxScriptEnabled_Changed(object sender, RoutedEventArgs e)
     {
         if (_initializingSettings || sender is not CheckBox { Tag: string id, IsChecked: bool enabled }) return;
@@ -1821,7 +1869,6 @@ public partial class MainWindow : Window
             BeginTrackListSkeleton();
             loadingGen = BeginLoading();
         }
-
         try
         {
             var tracks = pl.Source == MusicSource.QQ
@@ -4049,9 +4096,10 @@ public partial class MainWindow : Window
             {
                 if (track.LXSourceId == "wy")
                 {
-                    if (!_api.CurrentUser.IsLoggedIn)
+                    var entitlement = AccountEntitlementState.FromObserved("wy", _api.CurrentUser.IsLoggedIn, _api.CurrentUser.IsLoggedIn, _api.CurrentUser.VipType > 0, "黑胶 VIP");
+                    if (!entitlement.HasVerifiedMembership)
                     {
-                        if (mode == "Official") return (null, null, "请先登录网易云账号");
+                        if (mode == "Official") return (null, null, entitlement.IsLoggedIn ? "网易云会员权益未验证，官方解析已阻止" : "请先登录网易云账号");
                         return await ResolveLxScriptAsync(track, quality, ct);
                     }
                     var (officialUrl, officialLevel, _) = await _api.GetSongUrlAsync(long.TryParse(track.LXTrackId, out var id) ? id : track.Id, quality, ct);
@@ -4061,7 +4109,8 @@ public partial class MainWindow : Window
                 }
                 else
                 {
-                    if (!_qq.HasCookie) return mode == "Official" ? (null, null, "请先登录 QQ 音乐账号") : await ResolveLxScriptAsync(track, quality, ct);
+                    var entitlement = AccountEntitlementState.FromObserved("tx", _qq.HasCookie, _qq.HasCookie, false, _qq.VipLabel);
+                    if (!entitlement.HasVerifiedMembership) return mode == "Official" ? (null, null, entitlement.IsLoggedIn ? "QQ 音乐会员权益未验证，官方解析已阻止" : "请先登录 QQ 音乐账号") : await ResolveLxScriptAsync(track, quality, ct);
                     var (officialUrl, actual, error) = await _qq.GetSongUrlAsync(track.LXTrackId, quality, track.MediaMid, ct);
                     if (!string.IsNullOrEmpty(officialUrl)) return (officialUrl, actual, null);
                     if (mode == "Official") return (null, null, error ?? "QQ 音乐官方出链失败");
@@ -6754,6 +6803,9 @@ public partial class MainWindow : Window
             SettingsNeteaseAccountText.Text = "未登录网易云账号";
             SettingsNeteaseAuthBtn.Content = "扫码登录";
         }
+        SettingsNeteaseEntitlementText.Text = _api.CurrentUser.IsLoggedIn
+            ? $"登录：已登录 · 播放：可请求 · 会员权益：{(_api.CurrentUser.VipType > 0 ? "账号资料标记会员（权益待验证）" : "未知/未验证")}"
+            : "登录：未登录 · 播放：未就绪 · 会员权益：未知";
 
         if (_qq.HasCookie)
         {
@@ -6767,6 +6819,9 @@ public partial class MainWindow : Window
             QQCookieStatusText.Text = "未登录 QQ 音乐账号";
             SettingsQQAuthBtn.Content = "扫码登录";
         }
+        SettingsQQEntitlementText.Text = _qq.HasCookie
+            ? $"登录：已登录 · 播放：可请求 · 会员权益：{(_qq.IsVip ? _qq.VipLabel + "（权益待验证）" : "未知/未验证")}"
+            : "登录：未登录 · 播放：未就绪 · 会员权益：未知";
     }
 
     private void RefreshLiveDiskCacheLabel()

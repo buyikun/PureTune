@@ -1842,7 +1842,7 @@ public sealed class QQMusicApiClient : IDisposable
             }
         }
 
-        long songId = GetLong(song, "id");
+            long songId = GetLong(song, "id");
         var artists = new List<string>();
         var artistMids = new List<string>();
         if (song.TryGetProperty("singer", out var singers) && singers.ValueKind == JsonValueKind.Array)
@@ -1889,7 +1889,8 @@ public sealed class QQMusicApiClient : IDisposable
                 ? string.Empty
                 : $"https://y.gtimg.cn/music/photo_new/T002R300x300M000{albumMid}.jpg",
             DurationMs = GetInt(song, "interval") * 1000L,
-            Fee = IsVipSong(song) ? 1 : 0
+            Fee = IsVipSong(song) ? 1 : 0,
+            QqSongType = GetInt(song, "type")
         };
     }
 
@@ -1949,6 +1950,24 @@ public sealed class QQMusicApiClient : IDisposable
         {
             return false;
         }
+    }
+
+    public async Task<bool> AddSongToPlaylistAsync(string playlistId, int dirId, long songId, int songType, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(playlistId) || playlistId == "liked" || songId <= 0 || dirId == 201) return false;
+        var param = new Dictionary<string, object?>
+        {
+            ["dirId"] = dirId, ["tid"] = long.TryParse(playlistId, out var tid) ? tid : 0, ["bFmtUtf8"] = true,
+            ["v_songInfo"] = new[] { new Dictionary<string, object?> { ["songId"] = songId, ["songType"] = songType } }
+        };
+        try
+        {
+            using var doc = await PostAndroidAsync("music.musicasset.PlaylistDetailWrite", "AddSonglist", param, ct);
+            int code = GetInt(doc.RootElement, "req_1", "code");
+            int retCode = doc.RootElement.TryGetProperty("req_1", out var req) && req.TryGetProperty("data", out var data) ? GetInt(data, "retCode") : -1;
+            return code == 0 && retCode == 0;
+        }
+        catch { return false; }
     }
 
     // ---------- 首页推荐 / 新歌 / 漫游 / 榜单（匿名即可用） ----------

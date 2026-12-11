@@ -74,6 +74,7 @@ public sealed class LxScriptStore : IDisposable
                 var script = File.ReadAllText(path);
                 var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(script)));
                 if (!hashes.Add(hash)) { results.Add(new(path, false, true, "内容重复，已跳过", null)); continue; }
+                // Runtime construction validates required LX metadata and the inited handshake before this file can enter the store.
                 var definition = Add(script, string.Empty, info.Name[..^info.Extension.Length], save: false);
                 added = true; results.Add(new(path, true, false, null, definition));
             }
@@ -82,6 +83,8 @@ public sealed class LxScriptStore : IDisposable
         if (added) Save();
         return results;
     }
+
+    public IReadOnlyList<BatchImportItem> ImportFilesForUi(IEnumerable<string> paths) => ImportFiles(paths);
 
     private LxScriptDefinition Add(string script, string sourceUrl, string? fallbackName = null, bool save = true)
     {

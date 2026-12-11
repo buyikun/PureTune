@@ -1165,6 +1165,7 @@
                                  ScrollViewer.CanContentScroll="True"
                                  ItemContainerStyle="{StaticResource TrackListItemStyle}"
                                  MouseDoubleClick="TracksListBox_MouseDoubleClick">
+                            <ListBox.ContextMenu><ContextMenu><MenuItem Header="添加到歌单…" Click="TrackAddToPlaylist_Click"/></ContextMenu></ListBox.ContextMenu>
                             <ListBox.RenderTransform>
                                 <TranslateTransform x:Name="TracksListTranslate" Y="0"/>
                             </ListBox.RenderTransform>
@@ -3210,6 +3211,7 @@
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="网易云音乐" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextPrimary}"/>
                                             <TextBlock x:Name="SettingsNeteaseAccountText" Text="未登录" FontSize="11" Foreground="{DynamicResource ThemeTextSecondary}"/>
+                                            <TextBlock x:Name="SettingsNeteaseEntitlementText" Text="播放状态：未知 · 会员权益：未知" FontSize="10" Foreground="{DynamicResource ThemeTextSecondary}"/>
                                         </StackPanel>
                                         <Button x:Name="SettingsNeteaseAuthBtn" Content="扫码登录" HorizontalAlignment="Right" Padding="12,5" FontSize="11.5"
                                                 Background="{DynamicResource ThemeSurfaceBrush}" Foreground="{DynamicResource ThemeTextPrimary}"
@@ -3219,6 +3221,7 @@
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="QQ 音乐（支持微信 / QQ 扫码）" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextPrimary}"/>
                                             <TextBlock x:Name="QQCookieStatusText" Text="尚未登录" FontSize="11" Foreground="{DynamicResource ThemeTextSecondary}"/>
+                                            <TextBlock x:Name="SettingsQQEntitlementText" Text="播放状态：未知 · 会员权益：未知" FontSize="10" Foreground="{DynamicResource ThemeTextSecondary}"/>
                                         </StackPanel>
                                         <Button x:Name="SettingsQQAuthBtn" Content="扫码登录" HorizontalAlignment="Right" Padding="12,5" FontSize="11.5"
                                                 Background="{DynamicResource ThemeSurfaceBrush}" Foreground="{DynamicResource ThemeTextPrimary}"
@@ -3272,10 +3275,11 @@
                                         <Button Grid.Column="1" Content="添加链接" Margin="6,0,0,0" Padding="10,4"
                                                 Background="{DynamicResource ThemeSurfaceBrush}" Foreground="{DynamicResource ThemeTextPrimary}"
                                                 Style="{StaticResource IconButtonStyle}" Click="LxScriptAddUrl_Click"/>
-                                        <Button Grid.Column="2" Content="本地文件" Margin="6,0,0,0" Padding="10,4"
+                                        <Button Grid.Column="2" Content="批量文件" Margin="6,0,0,0" Padding="10,4"
                                                 Background="{DynamicResource ThemeSurfaceBrush}" Foreground="{DynamicResource ThemeTextPrimary}"
-                                                Style="{StaticResource IconButtonStyle}" Click="LxScriptAddFile_Click"/>
+                                                Style="{StaticResource IconButtonStyle}" Click="LxScriptAddFiles_Click"/>
                                     </Grid>
+                                    <TextBlock x:Name="LxScriptBatchResultsText" Visibility="Collapsed" FontSize="10" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource ThemeTextSecondary}"/>
                                     <ItemsControl x:Name="LxScriptsList" Margin="0,6,0,0">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
