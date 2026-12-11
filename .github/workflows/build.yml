@@ -23,7 +23,7 @@ jobs:
         run: |
           dotnet publish CloudLitePlayer/CloudLitePlayer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:EnableWindowsTargeting=true -o package/app
           choco install 7zip -y
-          Invoke-WebRequest https://www.7-zip.org/a/7z2409-extra.7z -OutFile package/extra.7z
+          Invoke-WebRequest https://www.7-zip.org/a/7z2501-extra.7z -OutFile package/extra.7z
           & 'C:\Program Files\7-Zip\7z.exe' x package/extra.7z -opackage/extra -y | Out-Null
           @'
           ;!@Install@!UTF-8!
