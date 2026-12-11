@@ -2027,12 +2027,6 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!string.IsNullOrWhiteSpace(_settings.LxCatalogSource))
-        {
-            ShowToast("漫游暂未接入洛雪目录；请用搜索选择洛雪曲库播放");
-            return;
-        }
-
         _isRoamingMode = true;
         ShowToast("正在开启私人漫游...");
 
@@ -2041,7 +2035,8 @@ public partial class MainWindow : Window
             var tracks = await _api.GetPersonalFmAsync();
             if (tracks.Count == 0)
             {
-                ShowToast("暂时无法获取漫游歌曲，请检查网络");
+                _isRoamingMode = false;
+                ShowToast("暂时无法获取漫游歌曲，请检查网络或网易云登录状态");
                 return;
             }
 
@@ -2088,7 +2083,7 @@ public partial class MainWindow : Window
     /// <summary>按当前音源取下一批漫游歌曲。</summary>
     private async Task<List<TrackItem>> GetMoreRoamTracksAsync()
     {
-        return [];
+        return await _api.GetPersonalFmAsync();
     }
 
     private Task StartQQRoamAsync()
