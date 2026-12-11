@@ -17,14 +17,23 @@ jobs:
           dotnet-version: 10.0.x
       - name: Build Release
         run: dotnet build CloudLitePlayer/CloudLitePlayer.csproj -c Release -p:EnableWindowsTargeting=true
-      - name: Publish app payload
+      - name: Publish app
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: dotnet publish CloudLitePlayer/CloudLitePlayer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:EnableWindowsTargeting=true -o package/app
+      - name: Install 7zip
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: choco install 7zip -y
+      - name: Make setup
         if: github.event_name != 'pull_request'
         shell: pwsh
         run: |
-          dotnet publish CloudLitePlayer/CloudLitePlayer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:EnableWindowsTargeting=true -o package/app
-          choco install 7zip -y
           Invoke-WebRequest https://www.7-zip.org/a/7z2501-extra.7z -OutFile package/extra.7z
-          & 'C:\Program Files\7-Zip\7z.exe' x package/extra.7z -opackage/extra -y | Out-Null
+          & 'C:\Program Files\7-Zip\7z.exe' x package/extra.7z -opackage/extra -y
+          Get-ChildItem package/extra -Recurse | Select-Object FullName
+          $sfx = (Get-ChildItem package/extra -Recurse -Filter 7zS.sfx | Select-Object -First 1).FullName
+          if (!$sfx) { throw '7zS.sfx not found' }
           @'
           ;!@Install@!UTF-8!
           RunProgram="app\PureTune.exe --install"
@@ -33,9 +42,6 @@ jobs:
           Push-Location package
           & 'C:\Program Files\7-Zip\7z.exe' a -t7z payload.7z app
           Pop-Location
-          Get-ChildItem package/extra -Recurse | Select-Object FullName
-          $sfx = (Get-ChildItem package/extra -Recurse -Filter 7zS.sfx | Select-Object -First 1).FullName
-          if (!$sfx) { throw '7zS.sfx not found' }
           cmd /c "copy /b `"$sfx`"+package/sfx.txt+package/payload.7z package/PureTune-Setup.exe"
       - name: Upload installer
         if: github.event_name != 'pull_request'
