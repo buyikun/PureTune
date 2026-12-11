@@ -4628,8 +4628,22 @@ public partial class MainWindow : Window
         HideWorkspace();
         if (string.IsNullOrWhiteSpace(track.LXSourceId))
         {
-            ShowToast("该歌曲来自旧版官方队列；请从洛雪曲库重新搜索后播放");
-            return;
+            // 账号歌单/收藏等官方列表的歌曲不带洛雪标识，按来源自动补齐再解析
+            switch (track.Source)
+            {
+                case MusicSource.Netease:
+                    track.LXSourceId = "wy";
+                    track.LXTrackId = track.Id.ToString();
+                    track.NeteaseIdForFavorite = track.Id;
+                    break;
+                case MusicSource.QQ when !string.IsNullOrWhiteSpace(track.ExternalId):
+                    track.LXSourceId = "tx";
+                    track.LXTrackId = track.ExternalId;
+                    break;
+                default:
+                    ShowToast("该歌曲缺少可解析的歌曲标识，无法播放");
+                    return;
+            }
         }
 
         // Report previous track's actual listen duration to NetEase if played >= 15s
