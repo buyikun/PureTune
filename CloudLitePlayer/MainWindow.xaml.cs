@@ -735,6 +735,17 @@ public partial class MainWindow : Window
             }
             if (cached.LikedSongIds.Count > 0)
                 _likedSongIds = [.. cached.LikedSongIds];
+            // 主页推荐先用缓存即时渲染，启动后自动刷新覆盖
+            _discoverPlaylists.Clear();
+            foreach (var pl in cached.DiscoverPlaylists.Take(12)) _discoverPlaylists.Add(pl);
+            _discoverPlaylistsRow2.Clear();
+            foreach (var pl in cached.DiscoverPlaylists.Skip(12).Take(12)) _discoverPlaylistsRow2.Add(pl);
+            DiscoverRow2Section.Visibility = _discoverPlaylistsRow2.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            _topLists.Clear();
+            foreach (var top in cached.TopLists.Take(12)) _topLists.Add(top);
+            TopListsSection.Visibility = _topLists.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            _newSongs.Clear();
+            foreach (var song in cached.NewSongs.Take(12)) _newSongs.Add(song);
         }
 
         // 恢复上次退出前播放栏显示的歌曲与队列（保持暂停状态、零音频流开销，点播放即可直接续听）
@@ -751,6 +762,8 @@ public partial class MainWindow : Window
         if (_qq.HasCookie)
             _ = LoadQQLibraryAsync(quiet: true);
         _ = RefreshUserAndPlaylistsAsync();
+        // 启动即自动刷新主页推荐，不用手动点刷新
+        _ = RefreshHomeDiscoverAsync(showSpinner: false);
         SaveStartupCache();
 
         // 3. 启动数据与首屏封面落稳后做一次一次性启动页回收（仅启动后执行一次，日常前台使用绝不触发缺页卡顿）
