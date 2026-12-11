@@ -1,6 +1,6 @@
 # PureTune 设计原则（固定，不得跑偏）
 
-基准：原项目 i-han9/PureTune「雅致红白」设计（docs/screenshots/home.jpg）。所有新功能在此设计上推进，双端统一。
+基准：上游原项目 https://github.com/i-han9/PureTune「雅致红白」设计（docs/screenshots/home.jpg）。所有新功能在此设计上推进，双端统一。
 
 ## 不可变原则
 1. 默认主题雅致红白：白/浅灰底（#F5F5F7、#FFFFFF）、红色主色（#FA2D48 / #FF375F）、深灰文字（#1E1E28）、中灰次级（#666672 / #A1A1AA）。禁止自创深色薄荷、奶油绿等新主题作默认。
