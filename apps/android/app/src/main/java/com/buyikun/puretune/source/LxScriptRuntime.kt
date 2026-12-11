@@ -1,0 +1,82 @@
+package com.buyikun.puretune.source
+
+import com.buyikun.puretune.model.LxSource
+import com.buyikun.puretune.model.Track
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import org.mozilla.javascript.Context
+import org.mozilla.javascript.ContextFactory
+import org.mozilla.javascript.EvaluatorException
+import org.mozilla.javascript.Scriptable
+import org.mozilla.javascript.ScriptableObject
+import java.net.URI
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Sandboxed ECMAScript host for the LX request/inited contract. No Java packages are exposed. */
+class LxScriptRuntime(private val http: OkHttpClient = OkHttpClient.Builder().callTimeout(8,TimeUnit.SECONDS).build()) {
+    data class Initialized(val name:String,val description:String,val version:String,val author:String,val homepage:String,val sources:List<String>,val qualities:List<String>)
+    private val ids = AtomicInteger()
+    fun initialize(script: String): Initialized {
+        val cx = context()
+        try {
+            val scope = cx.initSafeStandardObjects()
+            val capture = Capture()
+            ScriptableObject.putProperty(scope,"__host",Context.javaToJS(capture,scope))
+            cx.evaluateString(scope, bootstrap, "puretune-host", 1, null)
+            cx.evaluateString(scope, script, "user-source", 1, null)
+            val init = capture.initialized ?: error("音源脚本未发送 inited 初始化声明")
+            val sources = init.optJSONArray("sources").toStrings().filter(PlaybackSources::contains).distinct()
+            val qualities = init.optJSONArray("qualitys").toStrings().filter(setOf("128k","320k","flac","flac24bit")::contains).distinct()
+            require(sources.isNotEmpty() && qualities.isNotEmpty()) { "音源 inited 声明没有有效平台或音质" }
+            return Initialized(init.optString("name","未命名音源"),init.optString("description"),init.optString("version"),init.optString("author"),init.optString("homepage"),sources,qualities)
+        } finally { Context.exit() }
+    }
+
+    fun resolve(source: LxSource, track: Track, quality: String): String {
+        require(source.enabled && track.source in source.sources && quality in source.qualities)
+        val cx=context()
+        try {
+            val scope=cx.initSafeStandardObjects(); val capture=Capture()
+            ScriptableObject.putProperty(scope,"__host",Context.javaToJS(capture,scope))
+            cx.evaluateString(scope,bootstrap,"puretune-host",1,null); cx.evaluateString(scope,source.script,"user-source",1,null)
+            val info=JSONObject().put("id",track.trackId).put("songmid",if(track.source=="tx")track.trackId else track.externalId).put("hash",if(track.source=="kg")track.trackId else "").put("strMediaMid",track.mediaMid).put("copyrightId",if(track.source=="mg")track.trackId else "").put("songId",track.trackId).put("rid",if(track.source=="kw")track.trackId else "").put("musicId",track.trackId).put("name",track.title).put("singer",track.artist).put("albumName",track.album).put("img",track.coverUrl).put("interval",track.durationMs/1000).put("source",track.source).put("types",org.json.JSONArray().put(JSONObject().put("type",quality).put("size",""))).put("_types",JSONObject().put(quality,JSONObject().put("size","")))
+            val args=JSONObject().put("source",track.source).put("action","musicUrl").put("info",JSONObject().put("type",quality).put("musicInfo",info)).toString()
+            val result=cx.evaluateString(scope,"lx.__handler(JSON.parse(${JSONObject.quote(args)}))","resolve",1,null)
+            val url=Context.toString(result); require(URI(url).scheme in listOf("http","https")) { "脚本未返回有效 HTTP(S) 播放地址" }; return url
+        } finally { Context.exit() }
+    }
+
+    inner class Capture {
+        var initialized:JSONObject?=null
+        @Suppress("unused") fun send(name:String,json:String) { if(name=="inited") initialized=JSONObject(json) }
+        @Suppress("unused") fun md5(value:String):String = MessageDigest.getInstance("MD5").digest(value.toByteArray()).joinToString(""){"%02x".format(it)}
+        @Suppress("unused") fun base64(value:String):String = android.util.Base64.encodeToString(value.toByteArray(),android.util.Base64.NO_WRAP)
+        @Suppress("unused") fun request(url:String,options:String):String {
+            val opt=JSONObject(options); val builder=Request.Builder().url(url)
+            val headers=opt.optJSONObject("headers"); headers?.keys()?.forEach { key -> builder.header(key,headers.optString(key)) }
+            val method=opt.optString("method","GET").uppercase()
+            if(method=="GET" || method=="HEAD") builder.method(method,null) else builder.method(method,opt.optString("body").toRequestBody())
+            return http.newCall(builder.build()).execute().use { response -> val body=response.body?.string().orEmpty(); JSONObject().put("response",JSONObject().put("status",response.code).put("headers",JSONObject())).put("body",body).toString() }
+        }
+    }
+    private fun context()=limitedFactory.enterContext().apply { optimizationLevel=-1; instructionObserverThreshold=10_000; setMaximumInterpreterStackDepth(256); setClassShutter { it == Capture::class.java.name }; setWrapFactory(org.mozilla.javascript.WrapFactory().apply { isJavaPrimitiveWrap=false }) }
+    private fun org.json.JSONArray?.toStrings()=(0 until (this?.length()?:0)).mapNotNull{this?.optString(it)}
+    companion object {
+        private val PlaybackSources=setOf("kw","kg","tx","wy","mg","local")
+        private val limitedFactory=object:ContextFactory(){override fun observeInstructionCount(cx:Context,instructionCount:Int){throw EvaluatorException("音源脚本执行超时")}}
+        private const val bootstrap="""
+          function Promise(executor){var state=0,value;var callbacks=[];function settle(s,v){if(state)return;state=s;value=v;callbacks.forEach(function(c){s===1?c.ok(v):c.fail(v)})};this.then=function(ok,fail){return new Promise(function(resolve,reject){var c={ok:function(v){try{resolve(ok?ok(v):v)}catch(e){reject(e)}},fail:function(e){try{if(fail)resolve(fail(e));else reject(e)}catch(x){reject(x)}}};if(!state)callbacks.push(c);else(state===1?c.ok:c.fail)(value)})};this.catch=function(f){return this.then(null,f)};try{executor(function(v){settle(1,v)},function(e){settle(2,e)})}catch(e){settle(2,e)}}
+          Promise.resolve=function(v){return new Promise(function(resolve){resolve(v)})}; Promise.reject=function(e){return new Promise(function(_,reject){reject(e)})};
+          var __events=[]; var lx={EVENT_NAMES:{request:'request',inited:'inited',updateAlert:'updateAlert'},version:'2.0.0',env:'android',currentScriptInfo:{},__handler:null,
+            on:function(n,f){if(n==='request')this.__handler=f;return Promise.resolve()},
+            send:function(n,d){__host.send(n,JSON.stringify(d||{}));return Promise.resolve()},
+            request:function(url,opts,cb){var r=JSON.parse(__host.request(String(url),JSON.stringify(opts||{}))); if(cb)cb(null,r.response,r.body);return Promise.resolve(r.body)},
+            utils:{crypto:{md5:function(s){return __host.md5(String(s))},base64Encode:function(s){return __host.base64(String(s))}},buffer:{Buffer:Array,bufToString:function(b){return String(b)},toBuf:function(s){return String(s).split('').map(function(c){return c.charCodeAt(0)})},from:function(v){return Buffer(v)}},zlib:{}}};
+          function Buffer(v){return typeof v==='string'?v.split('').map(function(c){return c.charCodeAt(0)}):(v||[])}; Buffer.from=function(v){return Buffer(v)}; Buffer.alloc=function(n){return Array(n).fill(0)};
+        """
+    }
+}
