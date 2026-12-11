@@ -16,3 +16,6 @@
 - On Linux, install .NET 10 under `/data/home/.dotnet` and use `-p:EnableWindowsTargeting=true`; WPF runtime verification still requires Windows.
 - For publish verification, use `dotnet publish CloudLitePlayer/CloudLitePlayer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true`.
 - Verify source diffs with `git diff --check`; for Windows CRLF files, use `git -c core.whitespace=cr-at-eol diff --check`.
+
+## 设计原则
+界面遵循 docs/design-principles.md（雅致红白基准），不得跑偏；新功能在此设计上推进。
