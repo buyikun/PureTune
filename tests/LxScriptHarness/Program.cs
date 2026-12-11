@@ -10,12 +10,15 @@ var port = Random.Shared.Next(20000, 45000);
 listener.Prefixes.Add($"http://127.0.0.1:{port}/"); listener.Start();
 var server = Task.Run(async () =>
 {
-    var context = await listener.GetContextAsync();
-    using var reader = new StreamReader(context.Request.InputStream, context.Request.ContentEncoding);
-    var body = await reader.ReadToEndAsync();
-    var bytes = Encoding.UTF8.GetBytes("{\"ok\":true,\"echo\":" + System.Text.Json.JsonSerializer.Serialize(body) + "}");
-    context.Response.ContentType = "application/json"; context.Response.ContentLength64 = bytes.Length;
-    await context.Response.OutputStream.WriteAsync(bytes); context.Response.Close();
+    for (var i = 0; i < 2; i++)
+    {
+        var context = await listener.GetContextAsync();
+        using var reader = new StreamReader(context.Request.InputStream, context.Request.ContentEncoding);
+        var body = await reader.ReadToEndAsync();
+        var bytes = Encoding.UTF8.GetBytes("{\"ok\":true,\"echo\":" + System.Text.Json.JsonSerializer.Serialize(body) + "}");
+        context.Response.ContentType = "application/json"; context.Response.ContentLength64 = bytes.Length;
+        await context.Response.OutputStream.WriteAsync(bytes); context.Response.Close();
+    }
 });
 var script = """
 // @name: Harness Header
@@ -36,6 +39,8 @@ lx.on('request', async ({source,action,info}) => {
   const b=Buffer.from('hello'); if(b.toString()!=='hello'||lx.utils.buffer.bufToString(b)!=='hello') throw Error('buffer');
   const uz=await lx.utils.zlib.inflate(await lx.utils.zlib.deflate(Buffer.from('zip'))); if(uz.toString()!=='zip') throw Error('zlib');
   const cipher=lx.utils.crypto.aesEncrypt(Buffer.from('hello'),'aes-128-cbc',Buffer.from('0123456789abcdef'),Buffer.from('abcdef0123456789')); if(cipher.length!==16) throw Error('aes');
+  const ecb=lx.utils.crypto.aesEncrypt(Buffer.from('hello'),'aes-128-ecb','0123456789abcdef'); if(ecb.length!==16) throw Error('aes ecb string key');
+  const encoded=Buffer.from('hello').toString('base64'); if(encoded!=='aGVsbG8=') throw Error('base64 encode');
   await new Promise((resolve,reject)=>lx.request('http://127.0.0.1:PORT/',{method:'POST',headers:{'Content-Type':'application/json'},body:{hello:'world'}},(err,resp,body)=>{
     if(err) { reject(err); return; } if(resp.statusCode!==200||resp.body.ok!==true||body.ok!==true) { reject(Error('request callback')); return; } resolve();
   }));
@@ -50,6 +55,13 @@ using (var runtime = new LxScriptRuntime(script))
         && runtime.Metadata.QualitysBySource["tx"].SequenceEqual(["320k"]) && runtime.Metadata.QualitysBySource["wy"].SequenceEqual(["128k","flac24bit"])
         && runtime.Metadata.QualitysBySource["mg"].SequenceEqual(["flac"]), "per-platform qualities");
     Check(await runtime.ResolveAsync(new TrackItem { LXSourceId="wy", LXTrackId="42", DurationMs=123000 }, "128k", default) == "https://example.org/wy/42", "musicUrl result");
+    Check(await runtime.ResolveAsync(new TrackItem { LXSourceId="tx", LXTrackId="003okWvo1qZu9c", ExternalId="003okWvo1qZu9c", Id=-449198, MediaMid="003okWvo1qZu9c", DurationMs=123000 }, "320k", default) == "https://example.org/tx/449198", "QQ LX playback songid and songmid fields");
+}
+const string chineseMetadataScript = "// @name: 中文音源\n// @version: 2.3.4\n// @author: 测试作者\nlx.send('inited',{sources:{wy:{actions:['musicUrl'],qualitys:['128k']}}}); lx.on('request',()=> 'https://example.org/track');";
+using (var chineseMetadataRuntime = new LxScriptRuntime(chineseMetadataScript))
+{
+    Check(chineseMetadataRuntime.Metadata.Name == "中文音源" && chineseMetadataRuntime.Metadata.Version == "2.3.4"
+        && chineseMetadataRuntime.Metadata.Author == "测试作者", "Chinese colon-style header metadata");
 }
 using (var legacyRuntime = new LxScriptRuntime("lx.send('inited',{name:'Legacy',sources:['wy','local','bad'],qualitys:['128k','unsupported']}); lx.on('request',()=>{});"))
 {
@@ -65,6 +77,10 @@ var calls = new List<string>();
 var playback = new LxPlaybackService(scripts, (s,t,q,ct) => { calls.Add(s.Metadata.Name+":"+q); return s.Metadata.Name=="first" ? Task.FromException<string>(new Exception()) : Task.FromResult("https://ok"); });
 var resolved = await playback.ResolveAsync(new TrackItem { LXSourceId="wy" }, "320k", default);
 Check(resolved.Url=="https://ok" && calls.SequenceEqual(["first:320k","first:128k","second:320k"]), "priority and quality fallback");
+var dynamicScripts = new List<LxScriptDefinition>();
+var dynamicPlayback = new LxPlaybackService(dynamicScripts, (s,t,q,ct) => Task.FromResult("https://dynamic.example/track"));
+dynamicScripts.Add(new LxScriptDefinition(new LxScriptMetadata { Name="added-after-construction", Enabled=true, Sources=["wy"], Qualitys=["320k"], Order=0 }, "", ""));
+Check((await dynamicPlayback.ResolveAsync(new TrackItem { LXSourceId="wy" }, "320k", default)).Url == "https://dynamic.example/track", "script added after playback construction");
 Check(DailyRecommendationService.RecommendationDate(new DateTime(2026,1,2,5,59,0))==new DateOnly(2026,1,1), "recommendation date");
 var wy = new[] { new TrackItem { LXSourceId="wy", LXTrackId="1", Name="Song!", Artists="A", DurationMs=10000 } };
 var tx = new[] { new TrackItem { LXSourceId="tx", LXTrackId="2", Name="song", Artists="a", DurationMs=12000 }, new TrackItem { LXSourceId="tx", LXTrackId="3", Name="Other", Artists="b", DurationMs=15000 } };
@@ -90,7 +106,7 @@ Console.WriteLine("LxScriptHarness: all checks passed");
 
 namespace CloudLitePlayer.Models
 {
-    public class TrackItem { public string LXSourceId { get; set; }=""; public string LXTrackId { get; set; }=""; public string ExternalId { get; set; }=""; public string MediaMid { get; set; }=""; public string Name { get; set; }=""; public string Artists { get; set; }=""; public string Album { get; set; }=""; public long AlbumId { get; set; } public string CoverUrl { get; set; }=""; public long DurationMs { get; set; } public string CatalogTrackKey=>$"lx:{LXSourceId}:{LXTrackId}"; }
+    public class TrackItem { public long Id { get; set; } public string LXSourceId { get; set; }=""; public string LXTrackId { get; set; }=""; public string ExternalId { get; set; }=""; public string MediaMid { get; set; }=""; public string Name { get; set; }=""; public string Artists { get; set; }=""; public string Album { get; set; }=""; public long AlbumId { get; set; } public string CoverUrl { get; set; }=""; public long DurationMs { get; set; } public string CatalogTrackKey=>$"lx:{LXSourceId}:{LXTrackId}"; }
 }
 namespace CloudLitePlayer.Services
 {

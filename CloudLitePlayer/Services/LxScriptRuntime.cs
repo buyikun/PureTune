@@ -17,7 +17,7 @@ public sealed class LxScriptRuntime : IDisposable
     private static readonly HashSet<string> ValidQualities = new(["128k", "320k", "flac", "flac24bit"], StringComparer.Ordinal);
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Engine _engine;
-    private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
+    private readonly HttpClient _http = new(new HttpClientHandler { UseProxy = false }) { Timeout = Timeout.InfiniteTimeSpan };
     private readonly Dictionary<string, CancellationTokenSource> _requests = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CancellationTokenSource> _timers = new(StringComparer.Ordinal);
     private readonly TaskCompletionSource<(string Action, string Payload)> _events = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -25,7 +25,7 @@ public sealed class LxScriptRuntime : IDisposable
 
     public LxScriptRuntime(string script, string? fallbackName = null)
     {
-        _engine = new Engine(options => options.LimitMemory(32_000_000).MaxStatements(500_000).TimeoutInterval(TimeSpan.FromSeconds(5)));
+        _engine = new Engine(options => options.LimitMemory(32_000_000).MaxStatements(2_500_000).TimeoutInterval(TimeSpan.FromSeconds(25)));
         _engine.SetValue("__lxSend", new Action<string, string>((action, payload) =>
         {
             if (action is "inited" or "updateAlert") _events.TrySetResult((action, payload));
@@ -106,7 +106,7 @@ public sealed class LxScriptRuntime : IDisposable
                 return result.ToString();
             }));
             _engine.SetValue("__trackInfo", JsonSerializer.Serialize(info));
-            var value = await _engine.EvaluateAsync("(async()=>{ const f=globalThis.lx.__handler; if(!f) throw new Error('脚本未注册 request 处理器'); return await f({source:" + JsonSerializer.Serialize(track.LXSourceId) + ", action:'musicUrl', info:{type:" + JsonSerializer.Serialize(quality) + ", musicInfo:JSON.parse(__trackInfo)}}); })()", cancellationToken: ct).WaitAsync(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+            var value = await _engine.EvaluateAsync("(async()=>{ const f=globalThis.lx.__handler; if(!f) throw new Error('脚本未注册 request 处理器'); return await f({source:" + JsonSerializer.Serialize(track.LXSourceId) + ", action:'musicUrl', info:{type:" + JsonSerializer.Serialize(quality) + ", musicInfo:JSON.parse(__trackInfo)}}); })()", cancellationToken: ct).WaitAsync(TimeSpan.FromSeconds(25), ct).ConfigureAwait(false);
             var url = value.ToString();
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
                 throw new InvalidDataException("脚本未返回有效 HTTP(S) 播放地址");
@@ -117,16 +117,18 @@ public sealed class LxScriptRuntime : IDisposable
 
     private static object BuildMusicInfo(TrackItem t, string quality) => new
     {
-        id = t.LXTrackId, songmid = t.LXSourceId == "tx" ? t.LXTrackId : t.ExternalId,
+        id = t.LXSourceId == "tx" && t.Id < 0 ? (-t.Id).ToString(CultureInfo.InvariantCulture) : t.LXTrackId,
+        songmid = t.LXTrackId, songid = t.LXSourceId == "tx" && t.Id < 0 ? -t.Id : t.Id,
+        mid = t.LXTrackId,
         hash = t.LXSourceId == "kg" ? t.LXTrackId : "", strMediaMid = t.MediaMid,
-        copyrightId = t.LXSourceId == "mg" ? t.LXTrackId : "", songId = t.LXTrackId,
+        copyrightId = t.LXSourceId == "mg" ? t.LXTrackId : "", songId = t.LXSourceId == "tx" && t.Id < 0 ? (-t.Id).ToString(CultureInfo.InvariantCulture) : t.LXTrackId,
         rid = t.LXSourceId == "kw" ? t.LXTrackId : "", musicId = t.LXTrackId,
         name = t.Name, singer = t.Artists, albumName = t.Album, albumId = t.AlbumId,
         img = t.CoverUrl, interval = TimeSpan.FromMilliseconds(t.DurationMs).ToString(@"mm\:ss"), source = t.LXSourceId,
         types = new[] { new { type = quality, size = "" } },
         _types = new Dictionary<string, object> { [quality] = new { size = "" } },
         typeUrl = new Dictionary<string, string>(),
-        meta = new { songId = t.LXTrackId, albumName = t.Album, albumId = t.AlbumId, picUrl = t.CoverUrl,
+        meta = new { id = t.LXTrackId, songId = t.LXSourceId == "tx" && t.Id < 0 ? (-t.Id).ToString(CultureInfo.InvariantCulture) : t.LXTrackId, songmid = t.LXTrackId, songid = t.LXSourceId == "tx" && t.Id < 0 ? -t.Id : t.Id, qualitys = new[] { new { type = quality, size = "" } }, _qualitys = new Dictionary<string, object> { [quality] = new { size = "" } }, albumName = t.Album, albumId = t.AlbumId, picUrl = t.CoverUrl,
             hash = t.LXSourceId == "kg" ? t.LXTrackId : "", strMediaMid = t.MediaMid }
     };
 
@@ -135,16 +137,16 @@ public sealed class LxScriptRuntime : IDisposable
           const handlers = new Map();
           const utf8enc=s=>{const out=[];for(const ch of s){const cp=ch.codePointAt(0);if(cp<128)out.push(cp);else if(cp<2048)out.push(192|(cp>>6),128|(cp&63));else if(cp<65536)out.push(224|(cp>>12),128|((cp>>6)&63),128|(cp&63));else out.push(240|(cp>>18),128|((cp>>12)&63),128|((cp>>6)&63),128|(cp&63))}return out};
           const utf8dec=bytes=>{let s='';for(let i=0;i<bytes.length;){const a=bytes[i++];if(a<128){s+=String.fromCharCode(a);continue}let cp,n;if((a&224)===192){cp=a&31;n=1}else if((a&240)===224){cp=a&15;n=2}else{cp=a&7;n=3}for(let j=0;j<n&&i<bytes.length;j++)cp=(cp<<6)|(bytes[i++]&63);if(cp<65536)s+=String.fromCharCode(cp);else{cp-=65536;s+=String.fromCharCode(55296+(cp>>10),56320+(cp&1023))}}return s};
-          const enc=(bytes,encoding='utf8')=>{if(encoding==='base64')return __lxBase64Encode(Array.from(bytes,b=>String.fromCharCode(b)).join(''));if(encoding==='hex')return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');if(encoding==='latin1'||encoding==='binary')return Array.from(bytes,b=>String.fromCharCode(b)).join('');return utf8dec(bytes)};
-          const buf=(v,e)=>{if(v instanceof Uint8Array)return new Uint8Array(v);if(typeof v==='string'){if(e==='base64')return Uint8Array.from(__lxBase64Decode(v),c=>c.charCodeAt(0));if(e==='hex'){const a=[];for(let i=0;i+1<v.length;i+=2)a.push(parseInt(v.slice(i,i+2),16));return new Uint8Array(a)}return new Uint8Array(utf8enc(v))}return new Uint8Array(v||[])};
+          const enc=(bytes,encoding='utf8')=>{if(encoding==='base64')return b64(bytes);if(encoding==='hex')return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');if(encoding==='latin1'||encoding==='binary')return Array.from(bytes,b=>String.fromCharCode(b)).join('');return utf8dec(bytes)};
+          const buf=(v,e)=>{if(v instanceof Uint8Array)return new Uint8Array(v);if(typeof v==='string'){if(e==='base64')return Uint8Array.from(__lxBase64Decode(v),c=>c.charCodeAt(0));if(e==='hex'){const a=[];for(let i=0;i+1<v.length;i+=2)a.push(parseInt(v.slice(i,i+2),16));return new Uint8Array(a)}return new Uint8Array(utf8enc(v))}return new Uint8Array(v||[])}; const b64=v=>__lxBase64Encode(Array.from(buf(v),c=>String.fromCharCode(c)).join(''));
           const send = (name,data)=>{ if(name==='inited') __lxSend(name, JSON.stringify(data||{})); return Promise.resolve(); };
           const lx = { EVENT_NAMES:{request:'request',inited:'inited',updateAlert:'updateAlert'}, version:'2.0.0', env:'desktop',
             currentScriptInfo:{name:'',description:'',version:'',author:'',homepage:'',rawScript:''},
             request:(url,options,callback)=>{ const id=String(++lx.__requestId); const p=(async()=>{try { const raw=await __lxRequest(id,String(url),JSON.stringify(options||{})); const r=JSON.parse(raw); if(callback) callback(null,r.response,r.body); return r.body; } catch(e) { if(callback) callback(e,null,null); else throw e; }})(); p.catch(()=>{}); return ()=>__lxCancelRequest(id); },
             on:(name,handler)=>{ if(name==='request'){ lx.__handler=handler; return Promise.resolve(); } return Promise.resolve(); },
-            send, utils:{crypto:{md5:s=>__lxMd5(typeof s==='string'?s:lx.utils.buffer.bufToString(s)), aesEncrypt:(b,m,k,i)=>lx.utils.buffer.from(__lxAes(b.toString('base64'),m,k.toString('base64'),i.toString('base64')),'base64'), rsaEncrypt:(b,k)=>lx.utils.buffer.from(__lxRsa(b.toString('base64'),k),'base64'), randomBytes:n=>lx.utils.buffer.from(__lxRandom(n),'base64')},
+            send, utils:{crypto:{md5:s=>__lxMd5(typeof s==='string'?s:lx.utils.buffer.bufToString(s)), aesEncrypt:(b,m,k,i)=>lx.utils.buffer.from(__lxAes(b64(b),m,b64(k),b64(i||'')),'base64'), rsaEncrypt:(b,k)=>lx.utils.buffer.from(__lxRsa(b64(b),k),'base64'), randomBytes:n=>lx.utils.buffer.from(__lxRandom(n),'base64')},
               buffer:{from:buf,bufToString:(v,e)=>enc(v instanceof Uint8Array?v:buf(v),e)},
-              zlib:{inflate:async b=>lx.utils.buffer.from(__lxZlib(b.toString('base64'),false),'base64'),deflate:async b=>lx.utils.buffer.from(__lxZlib(b.toString('base64'),true),'base64')}} };
+              zlib:{inflate:async b=>lx.utils.buffer.from(__lxZlib(b64(b),false),'base64'),deflate:async b=>lx.utils.buffer.from(__lxZlib(b64(b),true),'base64')}} };
           lx.__requestId=0; globalThis.lx=lx; globalThis.window={lx};
           globalThis.Buffer={from:buf,alloc:n=>new Uint8Array(n),concat:a=>{let n=a.reduce((s,b)=>s+b.length,0),o=new Uint8Array(n),p=0;for(const b of a){o.set(b,p);p+=b.length}return o},isBuffer:v=>v instanceof Uint8Array};
           globalThis.Buffer.prototype=Uint8Array.prototype; globalThis.Buffer.prototype.toString=function(e){return enc(this,e)};
@@ -174,7 +176,9 @@ public sealed class LxScriptRuntime : IDisposable
             var split = comment.IndexOfAny([' ', '\t', ':']);
             if (split <= 1 || split >= comment.Length - 1) continue;
             var key = comment[1..split].Trim().ToLowerInvariant();
-            var value = comment[(split + 1)..].Trim().TrimStart(':').Trim();
+            var valueStart = split + 1;
+            while (valueStart < comment.Length && (comment[valueStart] is ':' or ' ' or '\t')) valueStart++;
+            var value = comment[valueStart..].Trim();
             if (key is "name" or "description" or "version" or "author" or "homepage" && value.Length > 0)
                 values[key] = value;
         }
@@ -235,11 +239,12 @@ public sealed class LxScriptRuntime : IDisposable
     }
     private static string AesEncrypt(string plainBase64, string mode, string keyBase64, string ivBase64)
     {
-        if (!mode.StartsWith("aes-", StringComparison.OrdinalIgnoreCase) || !mode.EndsWith("-cbc", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("仅支持 Node 模式 aes-*-cbc");
         var inputBytes = Convert.FromBase64String(plainBase64); var keyBytes = Convert.FromBase64String(keyBase64); var ivBytes = Convert.FromBase64String(ivBase64);
-        if (keyBytes.Length is not (16 or 24 or 32) || ivBytes.Length != 16) throw new InvalidOperationException("AES key/iv 长度无效");
-        using var aes = Aes.Create(); aes.Key = keyBytes; aes.IV = ivBytes; aes.Mode = CipherMode.CBC; aes.Padding = PaddingMode.PKCS7;
+        if (keyBytes.Length is not (16 or 24 or 32)) throw new InvalidOperationException("AES key 长度无效");
+        using var aes = Aes.Create(); aes.Key = keyBytes; aes.Padding = PaddingMode.PKCS7;
+        if (mode.EndsWith("-ecb", StringComparison.OrdinalIgnoreCase)) aes.Mode = CipherMode.ECB;
+        else if (mode.EndsWith("-cbc", StringComparison.OrdinalIgnoreCase)) { if (ivBytes.Length != 16) throw new InvalidOperationException("AES iv 长度无效"); aes.Mode = CipherMode.CBC; aes.IV = ivBytes; }
+        else throw new InvalidOperationException($"不支持的 AES 模式 {mode}");
         using var encryptor = aes.CreateEncryptor(); return Convert.ToBase64String(encryptor.TransformFinalBlock(inputBytes, 0, inputBytes.Length));
     }
     private static string RsaEncrypt(string plainBase64, string publicKeyPem)

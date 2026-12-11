@@ -109,6 +109,7 @@ public partial class MainWindow : Window
     private List<TrackItem> _dailyPreviewTracks = [];
     private DateOnly? _dailyCacheDate;
     private string _dailySourceSummary = string.Empty;
+    private string _dailyRecommendationError = string.Empty;
     private List<TrackItem> _currentArtistAllHotSongs = [];
     private AlbumItem? _currentArtistLatestAlbum;
     private long _currentArtistId;
@@ -339,7 +340,9 @@ public partial class MainWindow : Window
             ? _settings.LxCatalogSource
             : "wy";
         _settings.LxScripts = _lxScripts.Scripts.Select(x => x.Metadata).ToList();
-        _homeSourceFilter = HomeSourceFilter.All;
+        _homeSourceFilter = Enum.TryParse<HomeSourceFilter>(_settings.DiscoverSourceFilter, out var savedHomeFilter)
+            ? savedHomeFilter
+            : HomeSourceFilter.All;
         CrossPlatformLikeSyncCheckBox.IsChecked = _settings.CrossPlatformLikeSync;
         LxCatalogSourceCombo.SelectedValue = _settings.LxCatalogSource;
         NeteasePlaybackCombo.SelectedValue = _settings.NeteasePlaybackMode;
@@ -475,7 +478,10 @@ public partial class MainWindow : Window
 
         // Accounts initialize independently from the LX/GD catalog and do not block catalog browse/search.
         _currentNavAction = LoadDiscoverAsync;
-        await LoadDailyBannerPreviewAsync();
+        if (_api.CurrentUser.IsLoggedIn || _qq.HasCookie)
+            _ = LoadDailyBannerPreviewAsync();
+        else
+            await LoadDailyBannerPreviewAsync();
         if (_qq.HasCookie)
             _ = LoadQQLibraryAsync(quiet: true);
         _ = RefreshUserAndPlaylistsAsync();
@@ -903,29 +909,34 @@ public partial class MainWindow : Window
 
     private Task RefreshHomeDiscoverAsync(bool showSpinner)
     {
-        // The catalog is now the selected LX-compatible source; official account libraries are
-        // intentionally not used as the home feed. Keep the existing visual shell and discovery banner.
-        HomeSourceFilterPanel.Visibility = Visibility.Collapsed;
-        _discoverPlaylists.Clear();
-        _discoverPlaylistsRow2.Clear();
-        _topLists.Clear();
-        _newSongs.Clear();
-        DiscoverRow2Section.Visibility = Visibility.Collapsed;
-        TopListsSection.Visibility = Visibility.Collapsed;
-        DiscoverPlaylistsScroll.Visibility = Visibility.Collapsed;
-        DiscoverPlaylistsHeader.Visibility = Visibility.Collapsed;
-        NewSongsHeader.Visibility = Visibility.Collapsed;
+        HomeSourceFilterPanel.Visibility = Visibility.Visible;
         DailyBannerCard.MouseLeftButtonUp -= DailyBanner_Click;
-        DailyBannerSubText.Text = "选择音源后搜索歌曲；QQ 与网易云账号只用于收藏同步";
-        DailyPreview1.Text = "01  在左侧搜索栏选择一个或多个音源";
-        DailyPreview2.Text = "02  搜索结果来自洛雪兼容曲库";
-        DailyPreview3.Text = "03  喜欢时可同步到已登录账号";
-        DailyCoverFront.Source = null;
-        DailyCoverBack.Source = null;
+        DailyBannerCard.MouseLeftButtonUp += DailyBanner_Click;
         ViewTitleText.Text = "洛雪音乐";
-        ViewSubtitleText.Text = "选择曲库来源，搜索并播放";
+        ViewSubtitleText.Text = "发现新歌、精选歌单与每日推荐";
+        if (_dailyPreviewTracks.Count > 0)
+        {
+            DailyBannerSubText.Text = string.IsNullOrWhiteSpace(_dailyRecommendationError) ? _dailySourceSummary : _dailySourceSummary + " · " + _dailyRecommendationError;
+            DailyPreview1.Text = "01  " + _dailyPreviewTracks[0].Name + " · " + _dailyPreviewTracks[0].Artists;
+            DailyPreview2.Text = _dailyPreviewTracks.Count > 1 ? "02  " + _dailyPreviewTracks[1].Name + " · " + _dailyPreviewTracks[1].Artists : "02  更多推荐歌曲";
+            DailyPreview3.Text = _dailyPreviewTracks.Count > 2 ? "03  " + _dailyPreviewTracks[2].Name + " · " + _dailyPreviewTracks[2].Artists : "03  点击查看推荐列表";
+        }
+        else if (!string.IsNullOrWhiteSpace(_dailyRecommendationError))
+        {
+            DailyBannerSubText.Text = _dailyRecommendationError;
+            DailyPreview1.Text = "每日推荐暂时无法载入";
+            DailyPreview2.Text = "点击刷新重试，或检查账号登录状态";
+            DailyPreview3.Text = "播放与搜索仍可使用洛雪曲库";
+        }
+        else
+        {
+            DailyBannerSubText.Text = "登录网易云或 QQ 音乐，获取专属每日推荐";
+            DailyPreview1.Text = "融合网易云与 QQ 音乐推荐";
+            DailyPreview2.Text = "每天 6:00 更新，可一键播放";
+            DailyPreview3.Text = "账号也用于收藏同步与播放上报";
+        }
         SaveStartupCache();
-        return Task.CompletedTask;
+        return RefreshDiscoverInBackgroundAsync(showSpinner);
     }
 
     private async Task<DiscoverSnapshot?> FetchHomeDiscoverSnapshotAsync(MusicSource source)
@@ -952,8 +963,9 @@ public partial class MainWindow : Window
                 topListsTask.Result,
                 neteaseSongsTask.Result);
         }
-        catch
+        catch (Exception ex)
         {
+            DiagnosticLogger.Info("Discover", $"{source} 首页推荐加载失败：{ex.GetType().Name}");
             return null;
         }
     }
@@ -972,57 +984,72 @@ public partial class MainWindow : Window
 
     private async Task RefreshDiscoverInBackgroundAsync(bool showSpinner)
     {
-        if (_activeSource == MusicSource.QQ)
+        if (_homeSourceFilter == HomeSourceFilter.QQ)
         {
             await RefreshQQDiscoverAsync(showSpinner);
             return;
         }
 
+        if (_homeSourceFilter == HomeSourceFilter.Netease || (!_api.CurrentUser.IsLoggedIn && !_qq.HasCookie))
+        {
+            await RefreshNeteaseDiscoverAsync(showSpinner);
+            return;
+        }
+
+        int allLoadingGen = showSpinner ? BeginLoading() : 0;
+        try
+        {
+            var wyTask = FetchHomeDiscoverSnapshotAsync(MusicSource.Netease);
+            var qqTask = FetchHomeDiscoverSnapshotAsync(MusicSource.QQ);
+            await Task.WhenAll(wyTask, qqTask);
+            var wy = wyTask.Result;
+            var qq = qqTask.Result;
+            if (wy == null && qq == null)
+            {
+                ShowToast("网易云与 QQ 音乐推荐均加载失败，请检查账号状态或网络后刷新");
+                return;
+            }
+            _discoverPlaylists.Clear();
+            foreach (var playlist in InterleaveDiscoverItems(wy?.Playlists ?? [], qq?.Playlists ?? []).Take(12)) _discoverPlaylists.Add(playlist);
+            _discoverPlaylistsRow2.Clear();
+            foreach (var playlist in InterleaveDiscoverItems(wy?.Featured ?? [], qq?.Featured ?? []).Take(12)) _discoverPlaylistsRow2.Add(playlist);
+            DiscoverPlaylistsHeader.Visibility = _discoverPlaylists.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            DiscoverPlaylistsScroll.Visibility = _discoverPlaylists.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            DiscoverRow2Section.Visibility = _discoverPlaylistsRow2.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            _topLists.Clear();
+            foreach (var list in (wy?.TopLists ?? []).Take(12)) _topLists.Add(list);
+            TopListsSection.Visibility = _topLists.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (_topLists.Count > 0) _ = EnrichTopListCoversAsync(_topLists.ToList());
+            _newSongs.Clear();
+            foreach (var song in InterleaveDiscoverItems(wy?.NewSongs ?? [], qq?.NewSongs ?? []).Take(12)) _newSongs.Add(song);
+            NewSongsHeader.Visibility = _newSongs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            SaveStartupCache();
+            if (wy == null || qq == null) ShowToast("部分推荐来源加载失败，已展示可用内容");
+        }
+        finally
+        {
+            if (allLoadingGen != 0) EndLoading(allLoadingGen);
+        }
+    }
+
+    private async Task RefreshNeteaseDiscoverAsync(bool showSpinner)
+    {
         int loadingGen = showSpinner ? BeginLoading() : 0;
         try
         {
-            var plTask = _api.GetPersonalizedPlaylistsAsync(12);
-            var row2Task = _api.GetTopPlaylistsAsync(12, offset: _neteaseDiscoverOffset);
-            var topTask = _api.GetTopListsAsync();
-            var newTask = _api.GetPersonalizedNewSongsAsync(12);
-            await Task.WhenAll(plTask, row2Task, topTask, newTask);
-
-            var list = plTask.Result;
-            if (list.Count > 0)
-            {
-                _discoverPlaylists.Clear();
-                foreach (var p in list.Take(12)) _discoverPlaylists.Add(p);
-            }
-
-            var row2 = row2Task.Result;
-            if (row2.Count > 0)
-            {
-                _discoverPlaylistsRow2.Clear();
-                foreach (var p in row2.Take(12)) _discoverPlaylistsRow2.Add(p);
-                DiscoverRow2Section.Visibility = Visibility.Visible;
-            }
-            else if (list.Count > 12)
-            {
-                _discoverPlaylistsRow2.Clear();
-                foreach (var p in list.Skip(12)) _discoverPlaylistsRow2.Add(p);
-                DiscoverRow2Section.Visibility = _discoverPlaylistsRow2.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            }
-
-            var tops = topTask.Result;
-            if (tops.Count > 0)
-            {
-                _topLists.Clear();
-                foreach (var t in tops.Take(12)) _topLists.Add(t);
-                TopListsSection.Visibility = Visibility.Visible;
-                _ = EnrichTopListCoversAsync(_topLists.ToList());
-            }
-
-            var news = newTask.Result;
-            if (news.Count > 0)
-            {
-                _newSongs.Clear();
-                foreach (var s in news) _newSongs.Add(s);
-            }
+            var snapshot = await FetchHomeDiscoverSnapshotAsync(MusicSource.Netease);
+            if (snapshot == null) { ShowToast("网易云推荐加载失败，请检查网络后刷新"); return; }
+            _discoverPlaylists.Clear(); foreach (var p in snapshot.Playlists.Take(12)) _discoverPlaylists.Add(p);
+            _discoverPlaylistsRow2.Clear(); foreach (var p in snapshot.Featured.Take(12)) _discoverPlaylistsRow2.Add(p);
+            DiscoverPlaylistsHeader.Visibility = _discoverPlaylists.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            DiscoverPlaylistsScroll.Visibility = _discoverPlaylists.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            DiscoverRow2Section.Visibility = _discoverPlaylistsRow2.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            _topLists.Clear(); foreach (var t in snapshot.TopLists.Take(12)) _topLists.Add(t);
+            TopListsSection.Visibility = _topLists.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (_topLists.Count > 0) _ = EnrichTopListCoversAsync(_topLists.ToList());
+            _newSongs.Clear(); foreach (var s in snapshot.NewSongs.Take(12)) _newSongs.Add(s);
+            NewSongsHeader.Visibility = _newSongs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            SaveStartupCache();
         }
         catch (Exception ex)
         {
@@ -1065,6 +1092,9 @@ public partial class MainWindow : Window
                 _discoverPlaylists.Clear();
                 foreach (var p in list.Take(12)) _discoverPlaylists.Add(p);
             }
+            else _discoverPlaylists.Clear();
+            DiscoverPlaylistsHeader.Visibility = _discoverPlaylists.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            DiscoverPlaylistsScroll.Visibility = _discoverPlaylists.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
             var row2 = row2Task.Result;
             if (row2.Count > 0)
@@ -1072,6 +1102,11 @@ public partial class MainWindow : Window
                 _discoverPlaylistsRow2.Clear();
                 foreach (var p in row2.Take(12)) _discoverPlaylistsRow2.Add(p);
                 DiscoverRow2Section.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                _discoverPlaylistsRow2.Clear();
+                DiscoverRow2Section.Visibility = Visibility.Collapsed;
             }
 
             _topLists.Clear();
@@ -1083,6 +1118,8 @@ public partial class MainWindow : Window
                 _newSongs.Clear();
                 foreach (var s in news.Take(12)) _newSongs.Add(s);
             }
+            else _newSongs.Clear();
+            NewSongsHeader.Visibility = _newSongs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
             if (list.Count == 0 && news.Count == 0)
                 ShowToast("QQ 音乐推荐内容暂时取不到，检查一下网络");
@@ -1273,18 +1310,21 @@ public partial class MainWindow : Window
             SyncLikedFlags(_allTracksInView);
             UpdateDiscoverGreeting(null);
         }
+        _dailyCacheDate = null;
+        _ = LoadDailyBannerPreviewAsync(refresh: true);
     }
 
     private async Task LoadDailyBannerPreviewAsync(bool refresh = false)
     {
         var date = DailyRecommendationService.RecommendationDate(DateTime.Now);
-        if (!refresh && _dailyCacheDate == date && _dailyPreviewTracks.Count > 0) return;
+        if (!refresh && _dailyCacheDate == date) return;
         bool wyLogged = _api.CurrentUser.IsLoggedIn, txLogged = _qq.HasCookie;
         if (!wyLogged && !txLogged)
         {
             _dailyPreviewTracks = []; _dailyCacheDate = date;
-            DailyBannerSubText.Text = "登录网易云或 QQ 音乐以获取每日推荐";
-            DailyPreview1.Text = "每日推荐需要已登录账号"; DailyPreview2.Text = "网易云与 QQ 音乐会融合展示"; DailyPreview3.Text = "登录仅用于推荐、收藏同步与上报";
+            _dailyRecommendationError = string.Empty;
+            DailyBannerSubText.Text = "登录网易云或 QQ 音乐，获取专属每日推荐";
+            DailyPreview1.Text = "融合网易云与 QQ 音乐推荐"; DailyPreview2.Text = "每天 6:00 更新，可一键播放"; DailyPreview3.Text = "账号也用于收藏同步与播放上报";
             DailyCoverFront.Source = DailyCoverBack.Source = null;
             return;
         }
@@ -1299,13 +1339,17 @@ public partial class MainWindow : Window
         _dailyPreviewTracks = DailyRecommendationService.Merge(wy, tx);
         _dailyCacheDate = date;
         _dailySourceSummary = $"网易云 {wy.Count} 首 · QQ 音乐 {tx.Count} 首";
+        _dailyRecommendationError = string.Join("；", batches.Where(x => x.Error != null).Select(x => x.Error));
         if (_dailyPreviewTracks.Count == 0)
         {
-            DailyBannerSubText.Text = string.Join("；", batches.Where(x => x.Error != null).Select(x => x.Error));
-            if (string.IsNullOrWhiteSpace(DailyBannerSubText.Text)) DailyBannerSubText.Text = "今日推荐暂时为空";
+            DailyBannerSubText.Text = string.IsNullOrWhiteSpace(_dailyRecommendationError) ? "今日推荐暂时为空" : _dailyRecommendationError;
+            DailyPreview1.Text = "推荐内容暂时无法载入";
+            DailyPreview2.Text = "点击刷新重试，或检查账号登录状态";
+            DailyPreview3.Text = "搜索与播放仍可使用洛雪曲库";
+            DailyCoverFront.Source = DailyCoverBack.Source = null;
             return;
         }
-        DailyBannerSubText.Text = _dailySourceSummary;
+        DailyBannerSubText.Text = string.IsNullOrWhiteSpace(_dailyRecommendationError) ? _dailySourceSummary : _dailySourceSummary + " · " + _dailyRecommendationError;
         DailyPreview1.Text = "01  " + _dailyPreviewTracks[0].Name + " · " + _dailyPreviewTracks[0].Artists;
         DailyPreview2.Text = _dailyPreviewTracks.Count > 1 ? "02  " + _dailyPreviewTracks[1].Name + " · " + _dailyPreviewTracks[1].Artists : "02  更多推荐歌曲";
         DailyPreview3.Text = _dailyPreviewTracks.Count > 2 ? "03  " + _dailyPreviewTracks[2].Name + " · " + _dailyPreviewTracks[2].Artists : "03  点击查看推荐列表";
@@ -2850,6 +2894,13 @@ public partial class MainWindow : Window
         var ok = await tcs.Task;
         LoginOverlay.Visibility = Visibility.Collapsed;
         try { _loginCts?.Cancel(); } catch (ObjectDisposedException) { }
+        if (ok)
+        {
+            _dailyCacheDate = null;
+            await LoadDailyBannerPreviewAsync(refresh: true);
+            if (DiscoverView.Visibility == Visibility.Visible)
+                await RefreshHomeDiscoverAsync(showSpinner: false);
+        }
         return ok;
     }
 

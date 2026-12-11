@@ -4,15 +4,18 @@ namespace CloudLitePlayer.Services;
 
 public sealed class LxPlaybackService
 {
-    private readonly IReadOnlyList<LxScriptDefinition> _scripts;
+    private readonly Func<IReadOnlyList<LxScriptDefinition>> _getScripts;
     private readonly Func<LxScriptDefinition, TrackItem, string, CancellationToken, Task<string>> _resolve;
 
     public LxPlaybackService(LxScriptStore store)
-        : this(store.Scripts, (script, track, quality, ct) => store.GetRuntime(script.Metadata.Id).ResolveAsync(track, quality, ct)) { }
+    {
+        _getScripts = () => store.Scripts;
+        _resolve = (script, track, quality, ct) => store.GetRuntime(script.Metadata.Id).ResolveAsync(track, quality, ct);
+    }
 
     public LxPlaybackService(IReadOnlyList<LxScriptDefinition> scripts,
         Func<LxScriptDefinition, TrackItem, string, CancellationToken, Task<string>> resolver)
-    { _scripts = scripts; _resolve = resolver; }
+    { _getScripts = () => scripts; _resolve = resolver; }
     public static string[] QualityFallback(string requested) => requested switch
     {
         "128k" => ["128k"],
@@ -24,7 +27,7 @@ public sealed class LxPlaybackService
 
     public async Task<(string? Url, string? ActualQuality, string? Error, IReadOnlyList<LxPlaybackAttempt> Attempts)> ResolveAsync(TrackItem track, string quality, CancellationToken ct, string? startAfterScript = null)
     {
-        var candidates = _scripts.Where(x => x.Metadata.Enabled && x.Metadata.Sources.Contains(track.LXSourceId, StringComparer.Ordinal))
+        var candidates = _getScripts().Where(x => x.Metadata.Enabled && x.Metadata.Sources.Contains(track.LXSourceId, StringComparer.Ordinal))
             .OrderBy(x => x.Metadata.Order).ToArray();
         if (candidates.Length == 0) return (null, null, "请先在设置中添加洛雪音源", []);
         if (!string.IsNullOrWhiteSpace(startAfterScript) && candidates.Length > 1)
