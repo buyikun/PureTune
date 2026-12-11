@@ -145,8 +145,9 @@ public partial class InstallerWindow : Window
 
             await Task.Run(() =>
             {
-                var sourceRoot = AppContext.BaseDirectory;
-                var sourceApp = Path.Combine(sourceRoot, "app");
+                var sourceApp = Path.Combine(AppContext.BaseDirectory, "app");
+                if (!Directory.Exists(sourceApp))
+                    sourceApp = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
                 if (!Directory.Exists(sourceApp)) throw new InvalidOperationException("安装包缺少 app 目录");
                 foreach (var sourceFile in Directory.EnumerateFiles(sourceApp, "*", SearchOption.AllDirectories))
                 {
