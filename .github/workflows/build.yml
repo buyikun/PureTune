@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        type: string
+        default: ''
   release:
     types: [published]
 
@@ -48,7 +52,7 @@ jobs:
           name: PureTune-Setup
           path: package/PureTune-Setup.exe
       - name: Attach installer to GitHub Release
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' || inputs.release_tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload ${{ github.event.release.tag_name }} package/PureTune-Setup.exe --clobber
+        run: gh release upload ${{ inputs.release_tag || github.event.release.tag_name }} package/PureTune-Setup.exe --clobber
