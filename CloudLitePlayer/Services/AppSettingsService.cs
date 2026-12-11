@@ -17,6 +17,10 @@ public class AppSettings
     public AudioQuality QQQuality { get; set; } = AudioQuality.ExHigh;
     public bool ShowLyricsTranslation { get; set; } = true;
     public string DiscoverSourceFilter { get; set; } = "All";
+    public string PlayMode { get; set; } = "Sequential";
+    public double Volume { get; set; } = 0.75;
+    public double LastPositionSeconds { get; set; }
+    public string LastPositionTrackKey { get; set; } = "";
     public bool CrossPlatformLikeSync { get; set; } = true;
     public bool FavoriteSyncConfigured { get; set; }
     public string LxCatalogSource { get; set; } = "wy";

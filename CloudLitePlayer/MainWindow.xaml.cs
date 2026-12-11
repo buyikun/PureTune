@@ -154,6 +154,7 @@ public partial class MainWindow : Window
     private string _activeViewKey = string.Empty;
     private long _currentSourcePlaylistId;
     private string _queueSourceName = string.Empty;
+    private (string TrackKey, TimeSpan Position)? _pendingResume;
     private long _scrobbledTrackId;
 
     private bool _isDraggingSlider;
@@ -359,6 +360,16 @@ public partial class MainWindow : Window
         UpdateHomeFilterVisuals();
         _player.Quality = _settings.Quality;
         _player.PauseFadeMs = _settings.PauseFadeMs;
+        _player.Volume = Math.Clamp(_settings.Volume, 0.0, 1.0);
+        _syncingVolume = true;
+        VolumeSlider.Value = _player.Volume;
+        BigVolumeSlider.Value = _player.Volume;
+        _syncingVolume = false;
+        if (Enum.TryParse<PlayMode>(_settings.PlayMode, out var savedPlayMode))
+        {
+            _player.Mode = savedPlayMode;
+            ApplyPlayModeVisual(savedPlayMode);
+        }
 
         _settings.UltraLowMemoryMode = false;
         _settings.EnableAmbientMotion = true;
@@ -1178,7 +1189,7 @@ public partial class MainWindow : Window
         if (_homeSourceFilter != HomeSourceFilter.All)
         {
             if (_homeSourceFilter == HomeSourceFilter.QQ) await RefreshQQDiscoverAsync(showSpinner);
-            else await RefreshDiscoverInBackgroundAsync(showSpinner);
+            else await RefreshNeteaseDiscoverAsync(showSpinner);
             return;
         }
 
@@ -1268,7 +1279,7 @@ public partial class MainWindow : Window
 
         if (_homeSourceFilter == HomeSourceFilter.Netease || (!_api.CurrentUser.IsLoggedIn && !_qq.HasCookie))
         {
-            await RefreshDiscoverInBackgroundAsync(showSpinner);
+            await RefreshNeteaseDiscoverAsync(showSpinner);
             return;
         }
 
@@ -1320,6 +1331,50 @@ public partial class MainWindow : Window
             }
         });
         await Task.WhenAll(tasks);
+    }
+
+    /// <summary>网易云音源的首页：个性化推荐歌单 + 精选歌单 + 排行榜 + 新歌速递。</summary>
+    private async Task RefreshNeteaseDiscoverAsync(bool showSpinner)
+    {
+        int loadingGen = showSpinner ? BeginLoading() : 0;
+        try
+        {
+            var snap = await FetchHomeDiscoverSnapshotAsync(MusicSource.Netease);
+            _discoverPlaylists.Clear();
+            foreach (var pl in (snap?.Playlists ?? []).Take(12)) _discoverPlaylists.Add(pl);
+            DiscoverPlaylistsHeader.Visibility = _discoverPlaylists.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            DiscoverPlaylistsScroll.Visibility = _discoverPlaylists.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            _discoverPlaylistsRow2.Clear();
+            foreach (var pl in (snap?.Featured ?? []).Take(12)) _discoverPlaylistsRow2.Add(pl);
+            DiscoverRow2Section.Visibility = _discoverPlaylistsRow2.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            _topLists.Clear();
+            foreach (var top in (snap?.TopLists ?? []).Take(12)) _topLists.Add(top);
+            TopListsSection.Visibility = _topLists.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (_topLists.Count > 0) _ = EnrichTopListCoversAsync(_topLists.ToList());
+
+            _newSongs.Clear();
+            foreach (var song in (snap?.NewSongs ?? []).Take(12)) _newSongs.Add(song);
+            NewSongsHeader.Visibility = _newSongs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            bool empty = _discoverPlaylists.Count == 0 && _newSongs.Count == 0;
+            RetryDiscoverBtn.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+            if (empty)
+                ShowToast(string.IsNullOrWhiteSpace(snap?.Error)
+                    ? "网易云推荐内容暂时取不到，检查一下网络后重试"
+                    : snap!.Error + "。点击重试。");
+            _ = LoadDailyBannerPreviewAsync();
+        }
+        catch (Exception ex)
+        {
+            RetryDiscoverBtn.Visibility = Visibility.Visible;
+            if (showSpinner) ShowToast($"加载网易云推荐失败：{ex.Message}");
+        }
+        finally
+        {
+            if (loadingGen != 0) EndLoading(loadingGen);
+        }
     }
 
     /// <summary>QQ 音源的首页：公开推荐歌单 + 新歌速递（匿名即可用）。</summary>
@@ -1500,6 +1555,16 @@ public partial class MainWindow : Window
             : (_recentTracks.Count > 0 ? "最近播放" : string.Empty);
         _player.SetQueueAndSelect(restoredQueue, lastTrack);
         OnTrackChanged(lastTrack);
+        if (_settings.LastPositionTrackKey == lastTrack.CatalogTrackKey
+            && _settings.LastPositionSeconds > 5
+            && (lastTrack.DurationMs <= 0 || _settings.LastPositionSeconds < lastTrack.DurationMs / 1000.0 - 10))
+        {
+            var resumePos = TimeSpan.FromSeconds(_settings.LastPositionSeconds);
+            _pendingResume = (lastTrack.CatalogTrackKey, resumePos);
+            CurrentTimeText.Text = FormatTime(resumePos);
+            if (lastTrack.DurationMs > 0)
+                UpdateProgressBarVisuals(resumePos.TotalSeconds / (lastTrack.DurationMs / 1000.0));
+        }
 
         if (lastTrack.DurationMs > 0)
         {
@@ -4616,6 +4681,13 @@ public partial class MainWindow : Window
                 _ = FetchMoreRoamTracksIfNeededAsync();
             }
 
+            if (_pendingResume is { } pending && pending.TrackKey == track.CatalogTrackKey)
+            {
+                _pendingResume = null;
+                _player.Seek(pending.Position);
+                ShowToast($"已恢复到上次进度 {FormatTime(pending.Position)}");
+            }
+
             // 封面/歌词失败绝不该变成未处理异常
             await Task.WhenAll(artworkTask, lyricsTask);
         }
@@ -5225,8 +5297,18 @@ public partial class MainWindow : Window
         }
     }
 
+    private DateTime _lastPositionSaveUtc = DateTime.MinValue;
     private void OnPositionUpdated(TimeSpan pos, TimeSpan dur)
     {
+        if (_player.CurrentTrack is TrackItem playingTrack && pos.TotalSeconds > 3
+            && DateTime.UtcNow - _lastPositionSaveUtc > TimeSpan.FromSeconds(5))
+        {
+            _lastPositionSaveUtc = DateTime.UtcNow;
+            _settings.LastPositionSeconds = pos.TotalSeconds;
+            _settings.LastPositionTrackKey = playingTrack.CatalogTrackKey;
+            AppSettingsService.Save(_settings);
+        }
+
         if (WindowState == WindowState.Minimized)
         {
             if (_desktopLyricsWindow?.IsVisible == true)
@@ -5869,6 +5951,14 @@ public partial class MainWindow : Window
     private void PlayModeBtn_Click(object sender, RoutedEventArgs e)
     {
         var mode = _player.CyclePlayMode();
+        _settings.PlayMode = mode.ToString();
+        AppSettingsService.Save(_settings);
+        ApplyPlayModeVisual(mode);
+        ShowToast($"已切换：{PlayModeBtn.ToolTip}");
+    }
+
+    private void ApplyPlayModeVisual(PlayMode mode)
+    {
         var (iconKey, tip) = mode switch
         {
             PlayMode.SingleLoop => ("IconRepeatOneGeometry", "单曲循环"),
@@ -5884,7 +5974,6 @@ public partial class MainWindow : Window
         }
         PlayModeBtn.ToolTip = tip;
         BigPlayModeBtn.ToolTip = tip;
-        ShowToast($"已切换：{tip}");
     }
 
     private MusicSource _qualityPopupSource = MusicSource.Netease;
@@ -6315,12 +6404,21 @@ public partial class MainWindow : Window
     }
 
     private bool _syncingVolume;
+    private DateTime _lastVolumeSaveUtc = DateTime.MinValue;
+    private void SaveVolumeThrottled()
+    {
+        _settings.Volume = _player.Volume;
+        if (DateTime.UtcNow - _lastVolumeSaveUtc < TimeSpan.FromMilliseconds(600)) return;
+        _lastVolumeSaveUtc = DateTime.UtcNow;
+        AppSettingsService.Save(_settings);
+    }
 
     private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_syncingVolume) return;
         _syncingVolume = true;
         _player.Volume = e.NewValue;
+        SaveVolumeThrottled();
         if (BigVolumeSlider != null) BigVolumeSlider.Value = e.NewValue;
         UpdateMuteGlyph();
         _syncingVolume = false;
@@ -6331,6 +6429,7 @@ public partial class MainWindow : Window
         if (_syncingVolume) return;
         _syncingVolume = true;
         _player.Volume = e.NewValue;
+        SaveVolumeThrottled();
         if (VolumeSlider != null) VolumeSlider.Value = e.NewValue;
         UpdateMuteGlyph();
         _syncingVolume = false;
