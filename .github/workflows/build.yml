@@ -33,8 +33,9 @@ jobs:
           Push-Location package
           & 'C:\Program Files\7-Zip\7z.exe' a -t7z payload.7z app
           Pop-Location
-          $sfx = 'package/extra/7zS.sfx'
-          if (!(Test-Path $sfx)) { throw "7-Zip SFX module not found: $sfx" }
+          Get-ChildItem package/extra -Recurse | Select-Object FullName
+          $sfx = (Get-ChildItem package/extra -Recurse -Filter 7zS.sfx | Select-Object -First 1).FullName
+          if (!$sfx) { throw '7zS.sfx not found' }
           cmd /c "copy /b `"$sfx`"+package/sfx.txt+package/payload.7z package/PureTune-Setup.exe"
       - name: Upload installer
         if: github.event_name != 'pull_request'
