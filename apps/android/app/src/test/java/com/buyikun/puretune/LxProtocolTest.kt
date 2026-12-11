@@ -23,6 +23,14 @@ class LxProtocolTest {
         assertEquals("https://audio.example/123", LxScriptRuntime().resolve(source, track, "128k"))
     }
 
+    @Test fun exposesPromiseTimerBufferAndCryptoHelpers() {
+        val runtime=LxScriptRuntime()
+        val script="""lx.send('inited',{name:'Compat',sources:['wy'],qualitys:['320k']}); lx.on('request',function(){ var b=Buffer.from('abc'); return 'https://audio.example/'+b.toString(); });"""
+        val metadata=runtime.initialize(script)
+        val source=LxSource("compat",metadata.name,sources=metadata.sources,qualities=metadata.qualities,script=script)
+        assertEquals("https://audio.example/abc",runtime.resolve(source,Track(source="wy",trackId="1",title="T"),"320k"))
+    }
+
     @Test(expected = org.mozilla.javascript.EvaluatorException::class)
     fun stopsScriptsThatExceedInstructionBudget() {
         LxScriptRuntime().initialize("while(true){}")

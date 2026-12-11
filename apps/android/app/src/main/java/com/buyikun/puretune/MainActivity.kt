@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.Player
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaController
@@ -72,9 +73,18 @@ private val Mint = Color(0xFF8DE1CA)
     var playbackStatus by remember { mutableStateOf("") }
     var requestedQuality by remember { mutableStateOf("320k") }
     var winningSourceId by remember { mutableStateOf<String?>(null) }
+    var queue by remember { mutableStateOf(emptyList<Track>()) }
+    var positionMs by remember { mutableLongStateOf(0L) }
+    var durationMs by remember { mutableLongStateOf(0L) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var lyrics by remember { mutableStateOf(emptyList<com.buyikun.puretune.playback.LyricLine>()) }
+    var lyricStatus by remember { mutableStateOf("") }
+    var likedKeys by remember { mutableStateOf(emptySet<String>()) }
+    var accountStatus by remember { mutableStateOf("未登录") }
     val scope = rememberCoroutineScope()
     fun play(track:Track,startAfterSourceId:String?=null) {
-        selected=track; playbackStatus="正在解析音源…"
+        if(queue.none{it.catalogTrackKey==track.catalogTrackKey}) queue=listOf(track)
+        selected=track; positionMs=0; lyrics=emptyList(); lyricStatus="正在加载歌词…"; playbackStatus="正在解析音源…"
         scope.launch {
             runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){LxPlaybackResolver(vault).resolve(track,requestedQuality,startAfterSourceId)} }
                 .onSuccess { resolved -> controllerFuture.addListener({ runCatching {
@@ -86,9 +96,18 @@ private val Mint = Color(0xFF8DE1CA)
                 .onFailure { playbackStatus=it.message?:"音源解析失败" }
         }
     }
+    DisposableEffect(controllerFuture) {
+        val listener=object:Player.Listener {
+            override fun onIsPlayingChanged(value:Boolean){isPlaying=value}
+            override fun onMediaItemTransition(item:MediaItem?,reason:Int){ val c=runCatching{controllerFuture.get()}.getOrNull();positionMs=0;durationMs=c?.duration?.takeIf{it>0}?:0 }
+        }
+        val tick=android.os.Handler(android.os.Looper.getMainLooper()); val poll=object:Runnable{override fun run(){runCatching{controllerFuture.get()}.getOrNull()?.let{c->positionMs=c.currentPosition.coerceAtLeast(0);durationMs=c.duration.takeIf{it>0}?:0;isPlaying=c.isPlaying};tick.postDelayed(this,500)}}
+        controllerFuture.addListener({runCatching{controllerFuture.get().addListener(listener);tick.post(poll)}},java.util.concurrent.Executor{it.run()})
+        onDispose{tick.removeCallbacks(poll);runCatching{controllerFuture.get().removeListener(listener)}}
+    }
     Scaffold(containerColor=Ink, bottomBar={
         Column(Modifier.background(Ink)) {
-            selected?.let { track -> MiniPlayer(track, onClick={page="正在播放"}) }
+            selected?.let { track -> MiniPlayer(track, isPlaying, positionMs, durationMs, onToggle={runCatching{val c=controllerFuture.get();if(c.isPlaying)c.pause()else c.play()}}, onClick={page="正在播放"}) }
             NavigationBar(containerColor=Ink, contentColor=Mint) {
                 listOf("发现","音源","我的").forEach { label -> NavigationBarItem(selected=page==label,onClick={page=label},icon={Text(when(label){"发现"->"⌕";"音源"->"◉";else->"♡"})},label={Text(label)},colors=NavigationBarItemDefaults.colors(selectedIconColor=Mint,selectedTextColor=Mint,indicatorColor=SurfaceCard,unselectedTextColor=Color.Gray)) }
             }
@@ -110,8 +129,8 @@ private val Mint = Color(0xFF8DE1CA)
                     LazyColumn(contentPadding=PaddingValues(vertical=10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) { items(tracks,key={it.catalogTrackKey}){track->TrackRow(track,onClick={play(track)})} }
                 }
                 "音源" -> SourcePage((LocalContext.current.applicationContext as PureTuneApp).sourceVault)
-                "我的" -> Column(Modifier.fillMaxSize().padding(24.dp)){Text("我的音乐",style=MaterialTheme.typography.headlineMedium);Text("账号与收藏同步正在接入",color=Color.LightGray)}
-                else -> PlayerPage(selected,playbackStatus,requestedQuality,onQuality={requestedQuality=it;selected?.let{track->play(track)}},onSwitch={selected?.let{track->play(track,winningSourceId)}},onBack={page="发现"})
+                "我的" -> AccountPage(accountStatus, onCookies={platform,cookies->scope.launch{val result=runCatching{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){com.buyikun.puretune.account.AccountRepository(context).login(platform,cookies)}};accountStatus=result.fold({it}, {"登录失败：${it.message}"})}}, liked=likedKeys, onSync={scope.launch{val result=runCatching{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){com.buyikun.puretune.account.AccountRepository(context).syncFavorites()}};result.onSuccess{likedKeys=it;accountStatus="收藏已同步 · ${it.size} 首"}.onFailure{accountStatus="同步失败：${it.message}"}}}, onRecommendations={scope.launch{val result=runCatching{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){com.buyikun.puretune.account.AccountRepository(context).dailyRecommendations()}};result.onSuccess{tracks=it;queue=it;if(it.isNotEmpty())play(it.first());page="正在播放"}.onFailure{accountStatus="推荐获取失败：${it.message}"}}})
+                else -> PlayerPage(selected,playbackStatus,requestedQuality,positionMs,durationMs,isPlaying,lyrics,lyricStatus,onSeek={runCatching{controllerFuture.get().seekTo(it)}},onToggle={runCatching{val c=controllerFuture.get();if(c.isPlaying)c.pause()else c.play()}},onNext={val i=queue.indexOfFirst{it.catalogTrackKey==selected?.catalogTrackKey};queue.getOrNull((i+1).mod(queue.size.coerceAtLeast(1)))?.let(::play)},onPrevious={val i=queue.indexOfFirst{it.catalogTrackKey==selected?.catalogTrackKey};queue.getOrNull(if(i<=0)queue.lastIndex else i-1)?.let(::play)},onQuality={requestedQuality=it;selected?.let{track->play(track)}},onSwitch={selected?.let{track->play(track,winningSourceId)}},onBack={page="发现"})
             }
         }
     }
@@ -125,9 +144,14 @@ private val Mint = Color(0xFF8DE1CA)
     }
 }
 
-@Composable private fun MiniPlayer(track:Track,onClick:()->Unit) { Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp).clip(RoundedCornerShape(18.dp)).background(SurfaceCard).clickable(onClick=onClick).padding(10.dp),verticalAlignment=Alignment.CenterVertically){AsyncImage(track.coverUrl,null,Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)));Column(Modifier.weight(1f).padding(horizontal=10.dp)){Text(track.title,maxLines=1);Text(track.artist,color=Color.LightGray,style=MaterialTheme.typography.labelSmall)};Text("▶",color=Mint,modifier=Modifier.padding(10.dp))} }
+@Composable private fun MiniPlayer(track:Track,playing:Boolean,position:Long,duration:Long,onToggle:()->Unit,onClick:()->Unit) { Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp).clip(RoundedCornerShape(18.dp)).background(SurfaceCard).clickable(onClick=onClick).padding(10.dp),verticalAlignment=Alignment.CenterVertically){AsyncImage(track.coverUrl,null,Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)));Column(Modifier.weight(1f).padding(horizontal=10.dp)){Text(track.title,maxLines=1);Text(track.artist,color=Color.LightGray,style=MaterialTheme.typography.labelSmall)};Column(horizontalAlignment=Alignment.CenterHorizontally){Text(if(playing)"Ⅱ" else "▶",color=Mint,modifier=Modifier.clickable(onClick=onToggle).padding(10.dp));LinearProgressIndicator(progress={if(duration>0)(position.toFloat()/duration).coerceIn(0f,1f)else 0f},modifier=Modifier.width(40.dp),color=Mint,trackColor=Color.DarkGray)} } }
 
-@Composable private fun PlayerPage(track:Track?,status:String,quality:String,onQuality:(String)->Unit,onSwitch:()->Unit,onBack:()->Unit){ Column(Modifier.fillMaxSize().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally){Text("‹ 返回",Modifier.align(Alignment.Start).clickable(onClick=onBack));Spacer(Modifier.height(42.dp));AsyncImage(track?.coverUrl,null,Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(30.dp)));Spacer(Modifier.height(24.dp));Text(track?.title?:"暂无播放",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold);Text(track?.artist.orEmpty(),color=Color.LightGray);Text(status,color=Mint);Row(horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){var expanded by remember{mutableStateOf(false)};TextButton(onClick={expanded=true}){Text("音质：$quality")};DropdownMenu(expanded,{expanded=false}){listOf("128k","320k","flac","flac24bit").forEach{option->DropdownMenuItem(text={Text(option)},onClick={expanded=false;onQuality(option)})}};TextButton(onClick=onSwitch){Text("换源")}};Spacer(Modifier.height(20.dp));Text("歌词将在播放解析后显示",color=Color.Gray);Spacer(Modifier.weight(1f));Slider(value=0f,onValueChange={},colors=SliderDefaults.colors(thumbColor=Mint,activeTrackColor=Mint));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){Text("◀");Text("Ⅱ",color=Mint);Text("▶")};Spacer(Modifier.height(48.dp))} }
+@Composable private fun PlayerPage(track:Track?,status:String,quality:String,position:Long,duration:Long,playing:Boolean,lyrics:List<com.buyikun.puretune.playback.LyricLine>,lyricStatus:String,onSeek:(Long)->Unit,onToggle:()->Unit,onNext:()->Unit,onPrevious:()->Unit,onQuality:(String)->Unit,onSwitch:()->Unit,onBack:()->Unit){
+    var expanded by remember{mutableStateOf(false)}; var dragging by remember(track?.catalogTrackKey){mutableStateOf(false)}; var seekValue by remember(track?.catalogTrackKey){mutableFloatStateOf(0f)}
+    Column(Modifier.fillMaxSize().padding(horizontal=24.dp, vertical=12.dp),horizontalAlignment=Alignment.CenterHorizontally){Text("‹ 返回",Modifier.align(Alignment.Start).clickable(onClick=onBack));Spacer(Modifier.height(16.dp));AsyncImage(track?.coverUrl,null,Modifier.fillMaxWidth().weight(0.38f).clip(RoundedCornerShape(30.dp)));Spacer(Modifier.height(12.dp));Text(track?.title?:"暂无播放",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold,maxLines=1);Text(track?.artist.orEmpty(),color=Color.LightGray);Text(status,color=Mint);Row(horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){TextButton(onClick={expanded=true}){Text("音质：$quality")};DropdownMenu(expanded,{expanded=false}){listOf("128k","320k","flac","flac24bit").forEach{option->DropdownMenuItem(text={Text(option)},onClick={expanded=false;onQuality(option)})}};TextButton(onClick=onSwitch){Text("换源")}};Column(Modifier.weight(0.25f).fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){if(lyrics.isEmpty())Text(lyricStatus.ifBlank{"暂无歌词"},color=Color.Gray)else{val active=com.buyikun.puretune.playback.LrcParser.activeIndex(lyrics,position);lyrics.drop((active-2).coerceAtLeast(0)).take(5).forEachIndexed{idx,line->Text(line.text,color=if(idx==(active-(active-2).coerceAtLeast(0)))Mint else Color.LightGray,maxLines=1,style=if(idx==0)MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium)}}};val max=duration.coerceAtLeast(1).toFloat();Slider(value=if(dragging)seekValue else (position/max).coerceIn(0f,1f),onValueChange={dragging=true;seekValue=it},onValueChangeFinished={onSeek((seekValue*duration).toLong());dragging=false},colors=SliderDefaults.colors(thumbColor=Mint,activeTrackColor=Mint));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("${position/60000}:${((position/1000)%60).toString().padStart(2,'0')}",style=MaterialTheme.typography.labelSmall);Text("${duration/60000}:${((duration/1000)%60).toString().padStart(2,'0')}",style=MaterialTheme.typography.labelSmall)};Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically){Text("|◀",Modifier.clickable(onClick=onPrevious));Text(if(playing)"Ⅱ" else "▶",color=Mint,modifier=Modifier.clickable(onClick=onToggle));Text("▶|",Modifier.clickable(onClick=onNext))};Spacer(Modifier.height(12.dp))}
+}
+
+@Composable private fun AccountPage(status:String,onCookies:(String,String)->Unit,liked:Set<String>,onSync:()->Unit,onRecommendations:()->Unit){var platform by remember{mutableStateOf("wy")};var cookie by remember{mutableStateOf("")};Column(Modifier.fillMaxSize().padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){Text("账号与收藏",style=MaterialTheme.typography.headlineMedium);Text("登录仅用于推荐、收藏同步与播放上报；匿名曲库与音源播放保持独立。",color=Color.LightGray);Row{FilterChip(platform=="wy",{platform="wy"},label={Text("网易云")});Spacer(Modifier.width(8.dp));FilterChip(platform=="tx",{platform="tx"},label={Text("QQ 音乐")})};OutlinedTextField(cookie,{cookie=it},label={Text("粘贴 Cookie")},modifier=Modifier.fillMaxWidth(),minLines=3);Button(onClick={onCookies(platform,cookie)},colors=ButtonDefaults.buttonColors(containerColor=Mint,contentColor=Ink)){Text("加密保存并验证登录")};Text(status,color=Mint);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){OutlinedButton(onClick=onSync){Text("同步收藏")};OutlinedButton(onClick=onRecommendations){Text("融合每日推荐")}};Text("已同步收藏匹配数：${liked.size}",color=Color.LightGray)} }
 
 @Composable private fun SourcePage(vault:SourceVault){
     val context= LocalContext.current

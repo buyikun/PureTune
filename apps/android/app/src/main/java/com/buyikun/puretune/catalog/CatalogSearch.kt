@@ -48,7 +48,11 @@ class CatalogSearch(private val client: OkHttpClient = OkHttpClient.Builder().ca
         }
         val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 PureTune/0.1").build()
         val body = client.newCall(req).execute().use { r -> if (!r.isSuccessful) error("HTTP ${r.code}"); r.body?.string()?.takeIf { it.length <= 2_000_000 } ?: error("无效响应") }
-        val root = JSONObject(body)
+        return mapResponse(source, JSONObject(body), limit)
+    }
+
+    fun mapResponse(source: String, root: JSONObject, limit: Int = 30): List<Track> {
+        require(source in sources)
         val rows = when (source) {
             "kw" -> root.optJSONArray("abslist")
             "kg" -> root.optJSONObject("data")?.optJSONArray("lists")
@@ -72,7 +76,7 @@ class CatalogSearch(private val client: OkHttpClient = OkHttpClient.Builder().ca
                 else -> row.optString("mid").ifBlank { row.optString("id") }
             }
             if (id.isBlank()) continue
-            fun clean(s: String) = android.text.Html.fromHtml(s, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim()
+            fun clean(s: String) = s.replace(Regex("<[^>]+>"), "").trim()
             val title = clean(when(source) { "kw" -> row.optString("SONGNAME"); "kg" -> row.optString("SongName"); "mg" -> row.optString("name"); "wy" -> row.optString("name"); else -> row.optString("name") })
             val artist = when (source) { "kw" -> row.optString("ARTIST"); "kg" -> row.optString("SingerName"); "mg" -> row.optJSONArray("singers")?.optJSONObject(0)?.optString("name").orEmpty(); "wy" -> row.optJSONArray("artists")?.optJSONObject(0)?.optString("name").orEmpty(); else -> row.optJSONArray("singer")?.optJSONObject(0)?.optString("name").orEmpty() }
             val seconds = when(source) { "kw" -> row.optLong("DURATION"); "kg" -> row.optLong("Duration"); "mg" -> row.optLong("duration").let { if (it > 10000) it / 1000 else it }; "wy" -> row.optLong("dt") / 1000; else -> row.optLong("interval") }

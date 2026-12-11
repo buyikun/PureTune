@@ -15,11 +15,23 @@ import java.net.URI
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit as JTimeUnit
+import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.GZIPInputStream
+import java.util.zip.InflaterInputStream
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import javax.crypto.Cipher
+import javax.crypto.spec.SecretKeySpec
+import javax.crypto.spec.IvParameterSpec
 
 /** Sandboxed ECMAScript host for the LX request/inited contract. No Java packages are exposed. */
 class LxScriptRuntime(private val http: OkHttpClient = OkHttpClient.Builder().callTimeout(8,TimeUnit.SECONDS).build()) {
     data class Initialized(val name:String,val description:String,val version:String,val author:String,val homepage:String,val sources:List<String>,val qualities:List<String>)
     private val ids = AtomicInteger()
+    private val timers = ScheduledThreadPoolExecutor(1) { r -> Thread(r, "lx-timer").apply { isDaemon = true } }
+    private val activeTimers = ConcurrentHashMap<Int, java.util.concurrent.ScheduledFuture<*>>()
     fun initialize(script: String): Initialized {
         val cx = context()
         try {
@@ -55,6 +67,25 @@ class LxScriptRuntime(private val http: OkHttpClient = OkHttpClient.Builder().ca
         @Suppress("unused") fun send(name:String,json:String) { if(name=="inited") initialized=JSONObject(json) }
         @Suppress("unused") fun md5(value:String):String = MessageDigest.getInstance("MD5").digest(value.toByteArray()).joinToString(""){"%02x".format(it)}
         @Suppress("unused") fun base64(value:String):String = android.util.Base64.encodeToString(value.toByteArray(),android.util.Base64.NO_WRAP)
+        @Suppress("unused") fun crypto(algorithm:String, key:String, iv:String, value:String):String {
+            val normalized=algorithm.uppercase().replace("AES-", "AES/").let { if(it=="AES/CBC"||it=="AES/CTR") "$it/PKCS5Padding" else it }
+            val cipher=Cipher.getInstance(normalized)
+            val rawKey=decodeBytes(key)
+            cipher.init(Cipher.ENCRYPT_MODE,SecretKeySpec(rawKey,normalized.substringBefore('/')),if(iv.isNotEmpty()) IvParameterSpec(decodeBytes(iv)) else null)
+            return android.util.Base64.encodeToString(cipher.doFinal(decodeBytes(value)),android.util.Base64.NO_WRAP)
+        }
+        @Suppress("unused") fun inflate(kind:String, encoded:String):String {
+            val bytes=android.util.Base64.decode(encoded,android.util.Base64.DEFAULT)
+            val stream=ByteArrayInputStream(bytes)
+            val input=if(kind.equals("gzip",true)) GZIPInputStream(stream) else InflaterInputStream(stream)
+            return input.use{it.readBytes().toString(Charsets.UTF_8)}
+        }
+        @Suppress("unused") fun timer(id:Int, delay:Int, repeat:Boolean) {
+            if(repeat) activeTimers[id]=timers.scheduleAtFixedRate({},delay.toLong().coerceAtLeast(1),delay.toLong().coerceAtLeast(1),JTimeUnit.MILLISECONDS)
+            else activeTimers[id]=timers.schedule({activeTimers.remove(id)},delay.toLong().coerceAtLeast(0),JTimeUnit.MILLISECONDS)
+        }
+        @Suppress("unused") fun clearTimer(id:Int) { activeTimers.remove(id)?.cancel(false) }
+        private fun decodeBytes(v:String)=runCatching{android.util.Base64.decode(v,android.util.Base64.DEFAULT)}.getOrElse{v.toByteArray()}
         @Suppress("unused") fun request(url:String,options:String):String {
             val opt=JSONObject(options); val builder=Request.Builder().url(url)
             val headers=opt.optJSONObject("headers"); headers?.keys()?.forEach { key -> builder.header(key,headers.optString(key)) }
@@ -63,7 +94,7 @@ class LxScriptRuntime(private val http: OkHttpClient = OkHttpClient.Builder().ca
             return http.newCall(builder.build()).execute().use { response -> val body=response.body?.string().orEmpty(); JSONObject().put("response",JSONObject().put("status",response.code).put("headers",JSONObject())).put("body",body).toString() }
         }
     }
-    private fun context()=limitedFactory.enterContext().apply { optimizationLevel=-1; instructionObserverThreshold=10_000; setMaximumInterpreterStackDepth(256); setClassShutter { it == Capture::class.java.name }; setWrapFactory(org.mozilla.javascript.WrapFactory().apply { isJavaPrimitiveWrap=false }) }
+    private fun context()=limitedFactory.enterContext().apply { optimizationLevel=-1; languageVersion=Context.VERSION_ES6; instructionObserverThreshold=10_000; setMaximumInterpreterStackDepth(256); setClassShutter { it == Capture::class.java.name }; setWrapFactory(org.mozilla.javascript.WrapFactory().apply { isJavaPrimitiveWrap=false }) }
     private fun org.json.JSONArray?.toStrings()=(0 until (this?.length()?:0)).mapNotNull{this?.optString(it)}
     companion object {
         private val PlaybackSources=setOf("kw","kg","tx","wy","mg","local")
@@ -75,8 +106,10 @@ class LxScriptRuntime(private val http: OkHttpClient = OkHttpClient.Builder().ca
             on:function(n,f){if(n==='request')this.__handler=f;return Promise.resolve()},
             send:function(n,d){__host.send(n,JSON.stringify(d||{}));return Promise.resolve()},
             request:function(url,opts,cb){var r=JSON.parse(__host.request(String(url),JSON.stringify(opts||{}))); if(cb)cb(null,r.response,r.body);return Promise.resolve(r.body)},
-            utils:{crypto:{md5:function(s){return __host.md5(String(s))},base64Encode:function(s){return __host.base64(String(s))}},buffer:{Buffer:Array,bufToString:function(b){return String(b)},toBuf:function(s){return String(s).split('').map(function(c){return c.charCodeAt(0)})},from:function(v){return Buffer(v)}},zlib:{}}};
-          function Buffer(v){return typeof v==='string'?v.split('').map(function(c){return c.charCodeAt(0)}):(v||[])}; Buffer.from=function(v){return Buffer(v)}; Buffer.alloc=function(n){return Array(n).fill(0)};
+            utils:{crypto:{md5:function(s){return __host.md5(String(s))},base64Encode:function(s){return __host.base64(String(s))}},buffer:{Buffer:Array,bufToString:function(b){return String(b)},toBuf:function(s){return String(s).split('')},from:function(v){return v}},zlib:{}}};
+          function Buffer(v){var a=typeof v==='string'?v.split('').map(function(c){return c.charCodeAt(0)}):(v||[]);a=Array.prototype.slice.call(a);a.toString=function(enc){if(enc==='base64')return __host.base64(String.fromCharCode.apply(null,this));return String.fromCharCode.apply(null,this)};a.toJSON=function(){return {type:'Buffer',data:Array.prototype.slice.call(this)}};return a}; Buffer.from=function(v){return Buffer(v)}; Buffer.alloc=function(n){return Buffer(Array(n).fill(0))};
+          var __timerId=0,__timers={};function __schedule(fn,ms,repeat){var id=++__timerId;__timers[id]=fn;__host.timer(id,ms|0,repeat);return id};function setTimeout(fn,ms){return __schedule(fn,ms,false)};function setInterval(fn,ms){return __schedule(fn,ms,true)};function clearTimeout(id){delete __timers[id];__host.clearTimer(id)};function clearInterval(id){clearTimeout(id)};
+          function __invokeTimer(id){if(__timers[id])__timers[id]()};
         """
     }
 }
