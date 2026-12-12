@@ -157,10 +157,24 @@ public class NeteaseApiClient : IDisposable
 
     public async Task<string?> CreateQrKeyAsync(CancellationToken ct = default)
     {
-        using var doc = await PostWeApiAsync("/weapi/login/qrcode/unikey", new { type = 1 }, ct);
-        if (doc.RootElement.TryGetProperty("unikey", out var keyEl))
-            return keyEl.GetString();
-        return null;
+        Exception? last = null;
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                using var doc = await PostWeApiAsync("/weapi/login/qrcode/unikey", new { type = 1 }, ct);
+                if (doc.RootElement.TryGetProperty("unikey", out var keyEl) &&
+                    !string.IsNullOrWhiteSpace(keyEl.GetString()))
+                    return keyEl.GetString();
+                var code = doc.RootElement.TryGetProperty("code", out var c) ? c.ToString() : "?";
+                var msg = doc.RootElement.TryGetProperty("message", out var m) ? m.GetString() : "";
+                last = new InvalidOperationException($"网易云二维码接口返回 code={code} {msg}");
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { last = ex; }
+            if (attempt < 2) await Task.Delay(800, ct);
+        }
+        throw last ?? new InvalidOperationException("获取二维码失败");
     }
 
     public static string GetQrLoginUrl(string unikey) => $"https://music.163.com/login?codekey={unikey}";

@@ -3306,7 +3306,7 @@ public partial class MainWindow : Window
         if (source == MusicSource.Netease &&
             (!_api.CurrentUser.IsLoggedIn || !await _api.ValidateLoginAsync()))
         {
-            _api.Logout();
+            // 验证失败不删会话：网络抖动/资料未刷新都会误判，删了就真掉登录
             _neteaseLikedIdsLoaded = false;
             _likedSongIds.Clear();
             if (!await ShowLoginOverlayAsync(MusicSource.Netease))
@@ -4211,7 +4211,6 @@ public partial class MainWindow : Window
             bool neteaseReady = _api.CurrentUser.IsLoggedIn && await _api.ValidateLoginAsync();
             if (!neteaseReady)
             {
-                _api.Logout();
                 _neteaseLikedIdsLoaded = false;
                 _likedSongIds.Clear();
             }
