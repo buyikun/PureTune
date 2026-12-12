@@ -1206,7 +1206,8 @@ public partial class MainWindow : Window
     }
     private void NeteasePlayback_Changed(object sender, SelectionChangedEventArgs e)
     { if (!_initializingSettings && NeteasePlaybackCombo?.SelectedValue is string value) { _settings.NeteasePlaybackMode = value; AppSettingsService.Save(_settings); } }
-    private static readonly (string Id, string Label)[] PlaybackPlatforms = [("tx","QQ 音乐"),("wy","网易云"),("kw","酷我"),("kg","酷狗"),("mg","咪咕")];
+    private sealed record PlaybackPlatform(string Id, string Label);
+    private static readonly PlaybackPlatform[] PlaybackPlatforms = [new("tx","QQ 音乐"),new("wy","网易云音乐"),new("kw","酷我音乐"),new("kg","酷狗音乐"),new("mg","咪咕音乐")];
     private void RefreshPlaybackPlatformOrder() { if (PlaybackPlatformOrderList == null) return; var order = _settings.PlaybackPlatformOrder.Where(x => PlaybackPlatforms.Any(p => p.Id == x)).Distinct().ToList(); order.AddRange(PlaybackPlatforms.Select(x => x.Id).Except(order)); _settings.PlaybackPlatformOrder = order; PlaybackPlatformOrderList.ItemsSource = order.Select(id => PlaybackPlatforms.First(x => x.Id == id)).ToList(); }
     private void PlaybackStrategy_Changed(object sender, SelectionChangedEventArgs e) { if (!_initializingSettings && PlaybackStrategyCombo?.SelectedValue is string value) { _settings.PlaybackSwitchStrategy = value; AppSettingsService.Save(_settings); } }
     private void PlaybackSwitch_Changed(object sender, RoutedEventArgs e) { if (!_initializingSettings && AutoSwitchSourceCheckBox != null) { _settings.AutoSwitchSource = AutoSwitchSourceCheckBox.IsChecked == true; _settings.AutoSwitchPlatform = AutoSwitchPlatformCheckBox.IsChecked == true; AppSettingsService.Save(_settings); } }

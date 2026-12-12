@@ -126,7 +126,16 @@ public sealed class LxScriptStore : IDisposable
             var entries = JsonSerializer.Deserialize<ProtectedDefinition[]>(raw) ?? [];
             foreach (var item in entries)
             {
-                try { var runtime = new LxScriptRuntime(item.Script, item.Metadata.Name); _scripts.Add(new LxScriptDefinition(item.Metadata, item.Script, item.SourceUrl)); _runtimes[item.Metadata.Id] = runtime; }
+                try
+                {
+                    var runtime = new LxScriptRuntime(item.Script, item.Metadata.Name);
+                    // 用脚本头重新解析的名称/版本刷新旧存档（早期版本存的是「未命名音源」）
+                    if (!string.IsNullOrWhiteSpace(runtime.Metadata.Name) && runtime.Metadata.Name != "未命名音源") item.Metadata.Name = runtime.Metadata.Name;
+                    if (!string.IsNullOrWhiteSpace(runtime.Metadata.Version)) item.Metadata.Version = runtime.Metadata.Version;
+                    if (!string.IsNullOrWhiteSpace(runtime.Metadata.Author)) item.Metadata.Author = runtime.Metadata.Author;
+                    _scripts.Add(new LxScriptDefinition(item.Metadata, item.Script, item.SourceUrl));
+                    _runtimes[item.Metadata.Id] = runtime;
+                }
                 catch (Exception ex) { DiagnosticLogger.Info("LXScript", $"已跳过无法加载的音源：{ex.GetType().Name}"); }
             }
             Array.Clear(raw);

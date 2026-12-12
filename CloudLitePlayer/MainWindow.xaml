@@ -3344,13 +3344,47 @@
                             </StackPanel>
                             <StackPanel x:Name="SettingsSourcesPage" Visibility="Collapsed">
                                 <TextBlock Text="本机音源" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextSecondary}" Margin="4,0,0,8"/>
-                                <Border Background="{DynamicResource ThemeSettingsCardBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="14" Margin="0,0,0,12">
-                                  <StackPanel><TextBlock Text="自动切换策略" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextPrimary}"/>
-                                    <ComboBox x:Name="PlaybackStrategyCombo" Margin="0,8,0,6" SelectedValuePath="Tag" SelectionChanged="PlaybackStrategy_Changed"><ComboBoxItem Content="保持当前音质" Tag="KeepQuality"/><ComboBoxItem Content="音质优先，允许降级" Tag="QualityFirst"/><ComboBoxItem Content="原平台优先，允许降级" Tag="OriginalPlatformFirst"/><ComboBoxItem Content="当前音源优先，允许降级" Tag="CurrentSourceFirst"/></ComboBox>
-                                    <CheckBox x:Name="AutoSwitchSourceCheckBox" Content="自动切换音源" IsChecked="True" Checked="PlaybackSwitch_Changed" Unchecked="PlaybackSwitch_Changed" Margin="0,4"/>
-                                    <CheckBox x:Name="AutoSwitchPlatformCheckBox" Content="自动切换平台" IsChecked="True" Checked="PlaybackSwitch_Changed" Unchecked="PlaybackSwitch_Changed" Margin="0,4"/>
-                                    <TextBlock Text="平台顺序（原平台始终优先）" FontSize="10.5" Foreground="{DynamicResource ThemeTextSecondary}" Margin="0,5,0,3"/>
-                                    <ItemsControl x:Name="PlaybackPlatformOrderList"><ItemsControl.ItemTemplate><DataTemplate><DockPanel Margin="0,2"><TextBlock Text="{Binding Label}" VerticalAlignment="Center"/><Button DockPanel.Dock="Right" Content="↓" Tag="{Binding Id}" Click="PlaybackPlatformDown_Click"/><Button DockPanel.Dock="Right" Content="↑" Tag="{Binding Id}" Click="PlaybackPlatformUp_Click"/></DockPanel></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                                <Border Background="{DynamicResource ThemeSettingsCardBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="16" Margin="0,0,0,12">
+                                  <StackPanel>
+                                    <TextBlock Text="播放失败时怎么办" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextPrimary}"/>
+                                    <TextBlock Text="一首歌在原平台解析失败（或只给试听片段）时，按下面的顺序自动换音源、换平台、降音质，直到能播为止。" FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,10" Foreground="{DynamicResource ThemeTextSecondary}"/>
+                                    <TextBlock Text="优先顺序" FontSize="11" Foreground="{DynamicResource ThemeTextSecondary}" Margin="0,0,0,4"/>
+                                    <ComboBox x:Name="PlaybackStrategyCombo" SelectedValuePath="Tag" SelectionChanged="PlaybackStrategy_Changed">
+                                        <ComboBoxItem Content="原平台优先，实在不行再换平台（推荐）" Tag="OriginalPlatformFirst"/>
+                                        <ComboBoxItem Content="音质优先，先在各平台找同音质" Tag="QualityFirst"/>
+                                        <ComboBoxItem Content="只播当前音质，不降级" Tag="KeepQuality"/>
+                                        <ComboBoxItem Content="当前音源优先，先用它找其他平台" Tag="CurrentSourceFirst"/>
+                                    </ComboBox>
+                                    <Grid Margin="0,12,0,0">
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,52,0">
+                                            <TextBlock Text="自动换音源" FontSize="12.5" Foreground="{DynamicResource ThemeTextPrimary}"/>
+                                            <TextBlock Text="这个音源解析失败就试下一个已添加的音源。" FontSize="10.5" Margin="0,3,0,0" Foreground="{DynamicResource ThemeTextSecondary}"/>
+                                        </StackPanel>
+                                        <CheckBox x:Name="AutoSwitchSourceCheckBox" HorizontalAlignment="Right" VerticalAlignment="Center" IsChecked="True" Style="{StaticResource MinimalToggleSwitchStyle}" Checked="PlaybackSwitch_Changed" Unchecked="PlaybackSwitch_Changed"/>
+                                    </Grid>
+                                    <Grid Margin="0,12,0,0">
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,52,0">
+                                            <TextBlock Text="自动换平台" FontSize="12.5" Foreground="{DynamicResource ThemeTextPrimary}"/>
+                                            <TextBlock Text="原平台怎么都播不了，就去其他平台找同名同歌手同曲长的同一首。" FontSize="10.5" TextWrapping="Wrap" Margin="0,3,0,0" Foreground="{DynamicResource ThemeTextSecondary}"/>
+                                        </StackPanel>
+                                        <CheckBox x:Name="AutoSwitchPlatformCheckBox" HorizontalAlignment="Right" VerticalAlignment="Center" IsChecked="True" Style="{StaticResource MinimalToggleSwitchStyle}" Checked="PlaybackSwitch_Changed" Unchecked="PlaybackSwitch_Changed"/>
+                                    </Grid>
+                                    <TextBlock Text="换平台的先后顺序（原平台始终第一）" FontSize="11" Foreground="{DynamicResource ThemeTextSecondary}" Margin="0,14,0,6"/>
+                                    <ItemsControl x:Name="PlaybackPlatformOrderList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{DynamicResource ThemeHoverBrush}" CornerRadius="10" Padding="12,7" Margin="0,0,0,6">
+                                                    <DockPanel>
+                                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                            <Button Content="↑" Width="30" Height="26" Margin="0,0,6,0" Tag="{Binding Id}" Click="PlaybackPlatformUp_Click" Style="{StaticResource IconButtonStyle}" ToolTip="提前"/>
+                                                            <Button Content="↓" Width="30" Height="26" Tag="{Binding Id}" Click="PlaybackPlatformDown_Click" Style="{StaticResource IconButtonStyle}" ToolTip="延后"/>
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding Label}" FontSize="12.5" VerticalAlignment="Center" Foreground="{DynamicResource ThemeTextPrimary}"/>
+                                                    </DockPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                   </StackPanel>
                                 </Border>
                                 <Border Background="{DynamicResource ThemeSettingsCardBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="16" Margin="0,0,0,16">
