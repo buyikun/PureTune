@@ -239,32 +239,16 @@
                                 <TextBlock x:Name="WorkspaceSubtitle" Margin="0,6,0,16" Text="扫描、播放和管理此设备上的音乐文件。" FontSize="13" Foreground="{DynamicResource ThemeTextSecondary}"/>
                             </StackPanel>
                             <WrapPanel x:Name="WorkspaceActions" Grid.Row="1" Margin="0,0,0,16"/>
-                            <ListBox x:Name="WorkspaceList" Grid.Row="2" Background="Transparent" BorderThickness="0"
-                                     Foreground="{DynamicResource ThemeTextPrimary}" MouseDoubleClick="WorkspaceList_MouseDoubleClick"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                                <ListBox.ItemContainerStyle>
-                                    <Style TargetType="ListBoxItem">
-                                        <Setter Property="Padding" Value="0"/>
-                                        <Setter Property="Margin" Value="0,0,0,2"/>
-                                        <Setter Property="Template">
-                                            <Setter.Value>
-                                                <ControlTemplate TargetType="ListBoxItem">
-                                                    <Border x:Name="Bd" CornerRadius="12" Background="Transparent" Padding="8,6">
-                                                        <ContentPresenter/>
-                                                    </Border>
-                                                    <ControlTemplate.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeHoverBrush}"/>
-                                                        </Trigger>
-                                                        <Trigger Property="IsSelected" Value="True">
-                                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeHoverBrush}"/>
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Setter.Value>
-                                        </Setter>
-                                    </Style>
-                                </ListBox.ItemContainerStyle>
+                            <ListBox x:Name="WorkspaceList" Grid.Row="2" Background="Transparent" BorderThickness="0" Padding="0"
+                                     VirtualizingPanel.IsVirtualizing="True"
+                                     VirtualizingPanel.VirtualizationMode="Recycling"
+                                     VirtualizingPanel.ScrollUnit="Pixel"
+                                     VirtualizingPanel.CacheLength="2,2"
+                                     VirtualizingPanel.CacheLengthUnit="Page"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.CanContentScroll="True"
+                                     ItemContainerStyle="{StaticResource TrackListItemStyle}"
+                                     Foreground="{DynamicResource ThemeTextPrimary}" MouseDoubleClick="WorkspaceList_MouseDoubleClick">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <Grid>
