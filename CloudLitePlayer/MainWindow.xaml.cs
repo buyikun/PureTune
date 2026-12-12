@@ -411,8 +411,8 @@ public partial class MainWindow : Window
         WorkspaceActions.Children.Clear();
         foreach (var (label, handler) in actions)
         {
-            var button = new Button { Content = label, Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(15, 8, 15, 8),
-                Background = (System.Windows.Media.Brush)FindResource("ThemeAccentBrush"), Foreground = Brushes.Black, BorderThickness = new Thickness(0), Cursor = Cursors.Hand };
+            var button = new Button { Content = label, Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(16, 7, 16, 7),
+                Style = (Style)FindResource("AccentButtonStyle") };
             button.Click += handler; WorkspaceActions.Children.Add(button);
         }
         TrackHeaderPanel.Visibility = Visibility.Collapsed;
@@ -2141,7 +2141,6 @@ public partial class MainWindow : Window
             _personalFavorites.AddRange(PersonalFavoriteService.LoadCache());
             foreach (var favorite in _personalFavorites) favorite.Track.IsLiked = true;
             WorkspaceList.ItemsSource = _personalFavorites;
-            WorkspaceList.DisplayMemberPath = nameof(PersonalFavorite.Display);
             WorkspaceSubtitle.Text = "正在后台刷新收藏…";
         }
         await RefreshPersonalFavoritesAsync();
@@ -2162,7 +2161,6 @@ public partial class MainWindow : Window
             _personalFavoritesLoaded = true;
             foreach (var favorite in _personalFavorites) favorite.Track.IsLiked = true;
             WorkspaceList.ItemsSource = _personalFavorites;
-            WorkspaceList.DisplayMemberPath = nameof(PersonalFavorite.Display);
             WorkspaceSubtitle.Text = $"{_personalFavorites.Count} 首 · 来源标记网易 / QQ / 双平台";
             SyncLikedFlags(_allTracksInView);
         }

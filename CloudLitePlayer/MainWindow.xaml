@@ -239,7 +239,62 @@
                                 <TextBlock x:Name="WorkspaceSubtitle" Margin="0,6,0,16" Text="扫描、播放和管理此设备上的音乐文件。" FontSize="13" Foreground="{DynamicResource ThemeTextSecondary}"/>
                             </StackPanel>
                             <WrapPanel x:Name="WorkspaceActions" Grid.Row="1" Margin="0,0,0,16"/>
-                            <ListBox x:Name="WorkspaceList" Grid.Row="2" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource ThemeTextPrimary}" MouseDoubleClick="WorkspaceList_MouseDoubleClick"/>
+                            <ListBox x:Name="WorkspaceList" Grid.Row="2" Background="Transparent" BorderThickness="0"
+                                     Foreground="{DynamicResource ThemeTextPrimary}" MouseDoubleClick="WorkspaceList_MouseDoubleClick"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="Margin" Value="0,0,0,2"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <Border x:Name="Bd" CornerRadius="12" Background="Transparent" Padding="8,6">
+                                                        <ContentPresenter/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeHoverBrush}"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsSelected" Value="True">
+                                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeHoverBrush}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="52"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="56"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Width="44" Height="44" Background="{DynamicResource ThemeHoverBrush}" HorizontalAlignment="Left">
+                                                <Border.Clip><RectangleGeometry Rect="0,0,44,44" RadiusX="9" RadiusY="9"/></Border.Clip>
+                                                <Image helpers:AsyncImage.DecodeSize="64" helpers:AsyncImage.Url="{Binding Track.CoverUrl}" Stretch="UniformToFill"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="4,0,8,0">
+                                                <TextBlock Text="{Binding Track.Name}" FontSize="13.5" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource ThemeTextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding Track.Artists}" FontSize="11.5" Margin="0,2,0,0"
+                                                           Foreground="{DynamicResource ThemeTextSecondary}" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                            <Border Grid.Column="2" CornerRadius="8" Padding="7,2" VerticalAlignment="Center"
+                                                    Background="{DynamicResource ThemeHoverBrush}">
+                                                <TextBlock Text="{Binding Sources}" FontSize="10.5" Foreground="{DynamicResource ThemeAccentBrush}"/>
+                                            </Border>
+                                            <TextBlock Grid.Column="3" Text="{Binding Track.DurationText}" FontSize="11.5"
+                                                       Foreground="{DynamicResource ThemeTextSecondary}"
+                                                       VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
                         </Grid>
                     </Border>
 
