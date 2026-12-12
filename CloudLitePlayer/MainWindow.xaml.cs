@@ -2135,15 +2135,26 @@ public partial class MainWindow : Window
     {
         SetSidebarDrawerOpen(false);
         _isRoamingMode = false;
-        ShowWorkspace("个人收藏", "正在加载两平台收藏…", ("刷新", RefreshPersonalFavorites_Click), ("播放所选", WorkspacePlay_Click), ("取消收藏", RemovePersonalFavorite_Click));
         if (!_personalFavoritesLoaded)
         {
+            _personalFavorites.Clear();
             _personalFavorites.AddRange(PersonalFavoriteService.LoadCache());
-            foreach (var favorite in _personalFavorites) favorite.Track.IsLiked = true;
-            WorkspaceList.ItemsSource = _personalFavorites;
-            WorkspaceSubtitle.Text = "正在后台刷新收藏…";
         }
+        ShowPersonalFavoritesView("正在后台刷新收藏…");
         await RefreshPersonalFavoritesAsync();
+    }
+
+    private void ShowPersonalFavoritesView(string subtitle)
+    {
+        var tracks = _personalFavorites.Select(f =>
+        {
+            f.Track.IsLiked = true;
+            if (!f.Track.Album.Contains("· 网易") && !f.Track.Album.Contains("· QQ"))
+                f.Track.Album = string.IsNullOrWhiteSpace(f.Track.Album) ? f.Sources : $"{f.Track.Album} · {f.Sources}";
+            return f.Track;
+        }).ToList();
+        ShowTrackView("个人收藏", subtitle, tracks.FirstOrDefault()?.CoverUrl);
+        ReplaceCurrentTracks(tracks);
     }
 
     private async void RefreshPersonalFavorites_Click(object sender, RoutedEventArgs e) => await RefreshPersonalFavoritesAsync();
@@ -2160,11 +2171,10 @@ public partial class MainWindow : Window
             PersonalFavoriteService.SaveCache(_personalFavorites);
             _personalFavoritesLoaded = true;
             foreach (var favorite in _personalFavorites) favorite.Track.IsLiked = true;
-            WorkspaceList.ItemsSource = _personalFavorites;
-            WorkspaceSubtitle.Text = $"{_personalFavorites.Count} 首 · 来源标记网易 / QQ / 双平台";
+            ShowPersonalFavoritesView($"共 {_personalFavorites.Count} 首歌曲 · 网易 / QQ / 双平台");
             SyncLikedFlags(_allTracksInView);
         }
-        catch (Exception ex) { WorkspaceSubtitle.Text = $"收藏加载失败：{ex.Message}"; }
+        catch (Exception ex) { ViewSubtitleText.Text = $"收藏加载失败：{ex.Message}"; }
     }
 
     private async Task<List<TrackItem>> LoadNeteaseFavoriteTracksAsync()
