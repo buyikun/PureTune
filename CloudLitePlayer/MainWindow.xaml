@@ -3348,6 +3348,13 @@
                                   <StackPanel>
                                     <TextBlock Text="播放失败时怎么办" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextPrimary}"/>
                                     <TextBlock Text="一首歌在原平台解析失败（或只给试听片段）时，按下面的顺序自动换音源、换平台、降音质，直到能播为止。" FontSize="10.5" TextWrapping="Wrap" Margin="0,4,0,10" Foreground="{DynamicResource ThemeTextSecondary}"/>
+                                    <TextBlock Text="默认音质（解析失败会自动往下降）" FontSize="11" Foreground="{DynamicResource ThemeTextSecondary}" Margin="0,0,0,4"/>
+                                    <ComboBox x:Name="DefaultQualityCombo" SelectedValuePath="Tag" SelectionChanged="DefaultQuality_Changed" Margin="0,0,0,12">
+                                        <ComboBoxItem Content="Hi-Res（最高，文件最大）" Tag="HiRes"/>
+                                        <ComboBoxItem Content="无损 FLAC" Tag="Lossless"/>
+                                        <ComboBoxItem Content="极高 320k" Tag="ExHigh"/>
+                                        <ComboBoxItem Content="标准 128k（最省流量）" Tag="Standard"/>
+                                    </ComboBox>
                                     <TextBlock Text="优先顺序" FontSize="11" Foreground="{DynamicResource ThemeTextSecondary}" Margin="0,0,0,4"/>
                                     <ComboBox x:Name="PlaybackStrategyCombo" SelectedValuePath="Tag" SelectionChanged="PlaybackStrategy_Changed">
                                         <ComboBoxItem Content="原平台优先，实在不行再换平台（推荐）" Tag="OriginalPlatformFirst"/>
