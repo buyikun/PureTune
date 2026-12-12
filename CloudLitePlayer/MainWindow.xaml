@@ -1819,9 +1819,9 @@
                         <Button x:Name="NavPersonalFavoritesBtn" Height="38" Padding="0" Margin="0,1,10,1" HorizontalContentAlignment="Stretch"
                                 ToolTip="合并显示网易云与 QQ 音乐的个人收藏" Style="{StaticResource NavButtonStyle}" Click="NavPersonalFavorites_Click">
                             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="6"/><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Width="3" Height="18" CornerRadius="1.5" Background="{DynamicResource ThemeAccentBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" Opacity="0"/>
+                                <Border x:Name="NavFavoritesIndicator" Grid.Column="0" Width="3" Height="18" CornerRadius="1.5" Background="{DynamicResource ThemeAccentBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" Opacity="0"/>
                                 <TextBlock Grid.Column="1" Text="♥" FontSize="17" Foreground="{DynamicResource ThemeAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="2" Text="个人收藏" FontSize="13" Foreground="{DynamicResource ThemeTextPrimary}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                <TextBlock x:Name="NavFavoritesText" Grid.Column="2" Text="个人收藏" FontSize="13" Foreground="{DynamicResource ThemeTextPrimary}" VerticalAlignment="Center" Margin="6,0,0,0"/>
                             </Grid>
                         </Button>
 

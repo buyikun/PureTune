@@ -1970,6 +1970,7 @@ public partial class MainWindow : Window
         SetNavActive(NavDailyIndicator, NavDailyText, daily);
         SetNavActive(NavRoamIndicator, NavRoamText, roam);
         SetNavActive(NavStatsIndicator, NavStatsText, stats);
+        SetNavActive(NavFavoritesIndicator, NavFavoritesText, !roam && _activeViewKey == "personal_favorites");
     }
 
     private static void SetNavActive(Border? indicator, TextBlock? label, bool active)
@@ -2135,6 +2136,9 @@ public partial class MainWindow : Window
     {
         SetSidebarDrawerOpen(false);
         _isRoamingMode = false;
+        UserPlaylistsList.SelectedItem = null;
+        _activeViewKey = "personal_favorites";
+        UpdateNavIndicators();
         if (!_personalFavoritesLoaded)
         {
             _personalFavorites.Clear();
