@@ -51,3 +51,11 @@
 - [x] `ANDROID_HOME=/data/android-sdk ./gradlew :app:testDebugUnitTest :app:assembleDebug`：BUILD SUCCESSFUL（41 actionable tasks，均为 up-to-date）。APK：`apps/android/app/build/outputs/apk/debug/app-debug.apk`。
 - [x] 代码与提交复核：此前的五平台搜索、LX 导入/解析、播放控制和红白界面均已有对应实现与提交，本次未重复修改。
 - [ ] MuMu 实机播放、通知栏/锁屏控制及设计原则截图对照仍待执行；需连接 MuMu（或提供足够磁盘空间启动 AVD）后完成，当前不写 DONE。
+
+## 续跑复核（2026-12-13）
+
+- [x] 对照本文件、`BRIEF-ANDROID.md` 与近期 `git log`：代码侧验收项已有对应实现和提交，不重复开发。
+- [x] `ANDROID_HOME=/data/android-sdk ./gradlew :app:testDebugUnitTest :app:assembleDebug`：BUILD SUCCESSFUL（41 actionable tasks，均为 up-to-date）。
+- [x] APK：`apps/android/app/build/outputs/apk/debug/app-debug.apk`。
+- [x] `/data/android-sdk/platform-tools/adb devices -l` 无已连接设备；本机 `/data` 可用空间约 2.9 GB，低于此前 AVD 创建 userdata 所需约 7.3 GB。
+- [ ] MuMu/模拟器上的实际播放、通知栏/锁屏控制及设计原则截图对照仍未验收。该设备验收是 BRIEF-ANDROID 的必要项，完成前不写 DONE。
