@@ -39,23 +39,52 @@ class CatalogSearch(private val client: OkHttpClient = OkHttpClient.Builder().ca
 
     private fun searchOne(source: String, query: String, limit: Int): List<Track> {
         val q = enc(query)
+        if (source == "tx") return searchQq(query, limit)
         val url = when (source) {
             "kw" -> "https://search.kuwo.cn/r.s?client=kt&all=$q&pn=0&rn=$limit&ver=kwplayer_ar_9.2.2.1&vipver=1&show_copyright_off=1&newver=1&ft=music&cluster=0&strategy=2012&encoding=utf8&rformat=json&vermerge=1&mobi=1&issubtitle=1"
-            "kg" -> "https://songsearch.kugou.com/song_search_v2?keyword=$q&page=1&pagesize=$limit&format=json&showtype=1"
+            "kg" -> "http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=$q&page=1&pagesize=$limit"
             "mg" -> "https://pd.musicapp.migu.cn/MIGUM2.0/v1.0/content/search_all.do?isCopyright=1&isCorrect=1&pageNo=1&pageSize=$limit&searchSwitch=%7B%22song%22%3A1%7D&text=$q&version=5.0.1"
             "wy" -> "https://music.163.com/api/search/get?s=$q&type=1&limit=$limit&offset=0"
-            else -> "https://u.y.qq.com/cgi-bin/musicu.fcg?data=${enc("{\"comm\":{\"ct\":24,\"cv\":0},\"req\":{\"module\":\"music.search.SearchCgiService\",\"method\":\"DoSearchForQQMusicDesktop\",\"param\":{\"query\":\"$query\",\"page_num\":1,\"num_per_page\":$limit}}}")}"
+            else -> error("未知曲库来源：$source")
         }
         val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 PureTune/0.1").build()
         val body = client.newCall(req).execute().use { r -> if (!r.isSuccessful) error("HTTP ${r.code}"); r.body?.string()?.takeIf { it.length <= 2_000_000 } ?: error("无效响应") }
         return mapResponse(source, JSONObject(body), limit)
     }
 
+    /** QQ's unauthenticated smartbox endpoint is the same search path used by Windows. */
+    private fun searchQq(query: String, limit: Int): List<Track> {
+        val url = "https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg?key=${enc(query.trim())}&format=json"
+        val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 PureTune/0.1")
+            .header("Referer", "https://y.qq.com/").build()
+        val body = client.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) error("HTTP ${r.code}")
+            r.body?.string()?.takeIf { it.length <= 2_000_000 } ?: error("无效响应")
+        }
+        val songs = JSONObject(body).optJSONObject("data")?.optJSONObject("song")?.optJSONArray("itemlist")
+            ?: error("QQ 搜索接口没有返回歌曲列表")
+        val output = mutableListOf<Track>()
+        for (i in 0 until songs.length()) {
+            val row = songs.optJSONObject(i) ?: continue
+            val mid = row.optString("mid")
+            if (mid.isBlank()) continue
+            val title = row.optString("name").replace(Regex("<[^>]+>"), "").trim()
+            val artist = row.optString("singer").replace(Regex("<[^>]+>"), "").trim()
+            if (title.isBlank()) continue
+            output += Track(stableLocalId("tx", mid), "tx", mid, title, artist,
+                coverUrl = "https://y.gtimg.cn/music/photo_new/T002R300x300M000${row.optString("albummid")}.jpg",
+                mediaMid = mid, externalId = mid)
+            if (output.size >= limit) break
+        }
+        if (output.isEmpty()) error("QQ 搜索接口未返回可用歌曲")
+        return output
+    }
+
     fun mapResponse(source: String, root: JSONObject, limit: Int = 30): List<Track> {
         require(source in sources)
         val rows = when (source) {
             "kw" -> root.optJSONArray("abslist")
-            "kg" -> root.optJSONObject("data")?.optJSONArray("lists")
+            "kg" -> root.optJSONObject("data")?.optJSONArray("info") ?: root.optJSONObject("data")?.optJSONArray("lists")
             "mg" -> root.optJSONObject("songResultData")?.optJSONArray("result")
             "wy" -> root.optJSONObject("result")?.optJSONArray("songs")
             else -> { val body = root.optJSONObject("req")?.optJSONObject("data")?.optJSONObject("body"); val song = body?.optJSONObject("song"); song?.optJSONArray("list") ?: song?.optJSONArray("songlist") ?: body?.optJSONArray("songlist") }
@@ -67,21 +96,21 @@ class CatalogSearch(private val client: OkHttpClient = OkHttpClient.Builder().ca
             val group=row.optJSONArray("Grp")
             if(source=="kg" && group!=null) for(j in 0 until group.length()) group.optJSONObject(j)?.let(flatRows::add) else flatRows+=row
         }
-        for (row in flatRows.distinctBy { if(source=="kg") it.optString("FileHash").ifBlank { it.optString("Hash") } else it.optString("id") }.take(limit)) {
+        for (row in flatRows.distinctBy { if(source=="kg") it.optString("hash").ifBlank { it.optString("FileHash") }.ifBlank { it.optString("Hash") } else it.optString("id") }.take(limit)) {
             val id = when (source) {
                 "kw" -> row.optString("MUSICRID").replace(Regex("^MUSIC_", RegexOption.IGNORE_CASE), "")
-                "kg" -> row.optString("FileHash").ifBlank { row.optString("Hash") }
+                "kg" -> row.optString("hash").ifBlank { row.optString("FileHash") }.ifBlank { row.optString("Hash") }
                 "mg" -> row.optString("copyrightId").ifBlank { row.optString("contentId").ifBlank { row.optString("id") } }
                 "wy" -> row.optString("id")
                 else -> row.optString("songmid").ifBlank { row.optString("mid") }.ifBlank { row.optString("id") }
             }
             if (id.isBlank()) continue
             fun clean(s: String) = s.replace(Regex("<[^>]+>"), "").trim()
-            val title = clean(when(source) { "kw" -> row.optString("SONGNAME"); "kg" -> row.optString("SongName"); "mg" -> row.optString("name"); "wy" -> row.optString("name"); else -> row.optString("name") })
-            val artist = when (source) { "kw" -> row.optString("ARTIST"); "kg" -> row.optString("SingerName"); "mg" -> row.optJSONArray("singers")?.optJSONObject(0)?.optString("name").orEmpty(); "wy" -> row.optJSONArray("artists")?.optJSONObject(0)?.optString("name").orEmpty(); else -> row.optJSONArray("singer")?.optJSONObject(0)?.optString("name").orEmpty() }
-            val seconds = when(source) { "kw" -> row.optLong("DURATION"); "kg" -> row.optLong("Duration"); "mg" -> row.optLong("duration").let { if (it > 10000) it / 1000 else it }; "wy" -> row.optLong("dt") / 1000; else -> row.optLong("interval") }
+            val title = clean(when(source) { "kw" -> row.optString("SONGNAME"); "kg" -> row.optString("songname").ifBlank { row.optString("SongName") }; "mg" -> row.optString("name"); "wy" -> row.optString("name"); else -> row.optString("name") })
+            val artist = when (source) { "kw" -> row.optString("ARTIST"); "kg" -> row.optString("singername").ifBlank { row.optString("SingerName") }; "mg" -> row.optJSONArray("singers")?.optJSONObject(0)?.optString("name").orEmpty(); "wy" -> row.optJSONArray("artists")?.optJSONObject(0)?.optString("name").orEmpty(); else -> row.optJSONArray("singer")?.optJSONObject(0)?.optString("name").orEmpty() }
+            val seconds = when(source) { "kw" -> row.optLong("DURATION"); "kg" -> row.optLong("duration").takeIf{it>0}?:row.optLong("Duration"); "mg" -> row.optLong("duration").let { if (it > 10000) it / 1000 else it }; "wy" -> row.optLong("dt") / 1000; else -> row.optLong("interval") }
             val albumObj=row.optJSONObject("album")
-            val cover = when(source) { "kw" -> row.optString("web_albumpic_short"); "kg" -> row.optString("Image"); "mg" -> row.optJSONArray("imgItems")?.optJSONObject(0)?.optString("img").orEmpty(); "wy" -> albumObj?.optString("picUrl").orEmpty(); else -> albumObj?.optString("mid")?.takeIf{it.isNotBlank()}?.let{"https://y.gtimg.cn/music/photo_new/T002R300x300M000${it}.jpg"}.orEmpty() }
+            val cover = when(source) { "kw" -> row.optString("web_albumpic_short"); "kg" -> row.optString("img").ifBlank { row.optString("Image") }; "mg" -> row.optJSONArray("imgItems")?.optJSONObject(0)?.optString("img").orEmpty(); "wy" -> albumObj?.optString("picUrl").orEmpty(); else -> albumObj?.optString("mid")?.takeIf{it.isNotBlank()}?.let{"https://y.gtimg.cn/music/photo_new/T002R300x300M000${it}.jpg"}.orEmpty() }
             val mediaMid = if (source == "kg") row.optString("HQFileHash").ifBlank { row.optString("SQFileHash").ifBlank { id } } else if (source == "tx") row.optJSONObject("file")?.optString("media_mid").orEmpty() else ""
             output += Track(stableLocalId(source, id), source, id, title, clean(artist), durationMs = seconds * 1000, coverUrl = cover, mediaMid = mediaMid, externalId = if(source == "wy") id else if(source == "tx") row.optString("songmid").ifBlank { row.optString("mid") }.ifBlank{id} else "", album = when(source){"wy"->albumObj?.optString("name").orEmpty();"tx"->albumObj?.optString("name").orEmpty();"mg"->albumObj?.optString("name").orEmpty();else->""}, songId=if(source=="tx")row.optLong("id").takeIf{it>0} else null, albumMid=if(source=="tx")albumObj?.optString("mid").orEmpty() else "", mvId=if(source=="tx")row.optString("vid") else "")
         }

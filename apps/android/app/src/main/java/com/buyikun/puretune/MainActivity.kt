@@ -61,10 +61,10 @@ class MainActivity : ComponentActivity() {
 }
 
 private val Ink = Color(0xFFFFFFFF)
-private val SurfaceCard = Color(0xFFF6F6F7)
-private val SurfaceRaised = Color(0xFFECECEE)
-private val Mint = Color(0xFFE60026)
-private val Warm = Color(0xFFE60026)
+private val SurfaceCard = Color(0xFFF5F5F7)
+private val SurfaceRaised = Color(0xFFECECF0)
+private val Mint = Color(0xFFFA2D48)
+private val Warm = Color(0xFFFF375F)
 private val Muted = Color(0xFF77777D)
 
 @Composable private fun PureTuneTheme(content: @Composable () -> Unit) {
@@ -116,7 +116,7 @@ private val Muted = Color(0xFF77777D)
     val privateLibraryVault=remember(context){com.buyikun.puretune.features.PrivateLibraryVault(context)}
     val uiPrefs=remember(context){context.getSharedPreferences("ui-settings",android.content.Context.MODE_PRIVATE)}
     var settingsQuality by remember { mutableStateOf(uiPrefs.getString("quality","320k")?:"320k") }
-    var settingsTheme by remember { mutableStateOf(uiPrefs.getString("theme","森林绿")?:"森林绿") }
+    var settingsTheme by remember { mutableStateOf(uiPrefs.getString("theme","雅致红白")?:"雅致红白") }
     val localPermission = if (android.os.Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
     val localPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) localTracks = scanLocalTracks(context) }
     var entitlementStatus by remember { mutableStateOf("网易云：未登录 · QQ 音乐：未登录") }
@@ -390,7 +390,7 @@ private fun greeting():String=when(java.time.LocalTime.now().hour){in 5..10->"�
             }
             "设置" -> {
                 Text("默认音质",color=Muted);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("128k","320k","flac").forEach{FilterChip(quality==it,{onQuality(it)},label={Text(it)})}}
-                Text("外观",color=Muted,modifier=Modifier.padding(top=12.dp));Row{listOf("森林绿","深色").forEach{FilterChip(theme==it,{onTheme(it)},label={Text(it)})}}
+                Text("外观",color=Muted,modifier=Modifier.padding(top=12.dp));Column{listOf("雅致红白","极简纯白","暖纸素白","石墨深灰","纯粹极黑","流光沉浸").chunked(3).forEach{row->Row{row.forEach{option->FilterChip(theme==option,{onTheme(option)},label={Text(option)})}}}}
             }
             "音效" -> {
                 Text("系统均衡器已绑定播放器音频会话。",color=Muted);Switch(eqEnabled,onEqualizer)
@@ -416,6 +416,8 @@ private fun greeting():String=when(java.time.LocalTime.now().hour){in 5..10->"�
 @Composable private fun SourcePage(vault:SourceVault){
     val context= LocalContext.current
     var sources by remember { mutableStateOf(runCatching{vault.load()}.getOrDefault(emptyList())) }
+    val scope= rememberCoroutineScope()
+    var pastedScript by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }; var message by remember { mutableStateOf("") }; var url by remember { mutableStateOf("") }; var showUrl by remember { mutableStateOf(false) }
     val picker= rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         var added=0;var duplicates=0; val failures=mutableListOf<String>(); val existing=sources.map{hash(it.script)}.toMutableSet()
@@ -435,10 +437,14 @@ private fun greeting():String=when(java.time.LocalTime.now().hour){in 5..10->"�
         Text("脚本和来源 URL 通过 Android KeyStore 加密保存。",color=Muted)
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={picker.launch(arrayOf("text/*","application/javascript","application/json"))},colors=ButtonDefaults.buttonColors(containerColor=Mint,contentColor=Ink)){Text("选择本地脚本")};OutlinedButton(onClick={showUrl=true}){Text("从 URL 导入")}}
+        OutlinedTextField(pastedScript,{pastedScript=it},modifier=Modifier.fillMaxWidth(),label={Text("粘贴 LX 脚本全文")},minLines=3,maxLines=6)
+        Button(onClick={
+            runCatching { require(pastedScript.isNotBlank()) { "请先粘贴脚本全文" }; require(pastedScript.length<=2_000_000) { "脚本超过 2 MB" }; val meta=LxScriptRuntime().initialize(pastedScript); val digest=hash(pastedScript); if(sources.any{hash(it.script)==digest}) { message="该音源已存在" } else { sources=sources+LxSource(java.util.UUID.randomUUID().toString(),meta.name,meta.description,meta.version,meta.author,meta.homepage,meta.sources,meta.qualities,pastedScript,order=sources.size,qualitiesBySource=meta.qualitiesBySource); vault.save(sources); message="已导入 ${meta.name}" }; pastedScript="" }.onFailure { error="导入失败：${it.message}" }
+        },enabled=pastedScript.isNotBlank(),colors=ButtonDefaults.buttonColors(containerColor=Mint,contentColor=Ink)){Text("导入脚本全文")}
         if(message.isNotBlank()) Text(message,color=Mint,modifier=Modifier.padding(top=8.dp)); if(error.isNotBlank()) Text(error,color=Color(0xFFFFAA9E),style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(top=4.dp))
         Spacer(Modifier.height(12.dp))
         LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) { items(sources,key={it.id}) { source ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SurfaceCard).padding(12.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(source.name,fontWeight=FontWeight.SemiBold);Text("${source.sources.joinToString()} · ${source.qualities.joinToString()}",color=Muted,style=MaterialTheme.typography.bodySmall)};Column(horizontalAlignment=Alignment.CenterHorizontally){Text("↑",Modifier.clickable{moveSource(sources,source.id,-1){sources=it;vault.save(it)}}.padding(4.dp),color=Mint);Text("↓",Modifier.clickable{moveSource(sources,source.id,1){sources=it;vault.save(it)}}.padding(4.dp),color=Mint)};Switch(source.enabled,{enabled->sources=sources.map{if(it.id==source.id)it.copy(enabled=enabled)else it};runCatching{vault.save(sources)}})}
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SurfaceCard).padding(12.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(source.name,fontWeight=FontWeight.SemiBold);Text("${source.sources.joinToString()} · ${source.qualities.joinToString()}",color=Muted,style=MaterialTheme.typography.bodySmall);Text(source.sourceUrl.ifBlank{"本地脚本"},color=Muted,style=MaterialTheme.typography.labelSmall)};Column(horizontalAlignment=Alignment.CenterHorizontally){Text("↑",Modifier.clickable{moveSource(sources,source.id,-1){sources=it;vault.save(it)}}.padding(4.dp),color=Mint);Text("↓",Modifier.clickable{moveSource(sources,source.id,1){sources=it;vault.save(it)}}.padding(4.dp),color=Mint);Text("更新",Modifier.clickable{if(source.sourceUrl.isBlank())error="该音源来自本地，没有更新链接" else scope.launch { runCatching { val request=okhttp3.Request.Builder().url(source.sourceUrl).build(); val script=okhttp3.OkHttpClient().newCall(request).execute().use{r->require(r.isSuccessful){"HTTP ${r.code}"};r.body?.string()?.takeIf{it.length<=2_000_000}?:error("空响应或超过 2 MB")};val meta=LxScriptRuntime().initialize(script);val replacement=source.copy(name=meta.name,description=meta.description,version=meta.version,author=meta.author,homepage=meta.homepage,sources=meta.sources,qualities=meta.qualities,qualitiesBySource=meta.qualitiesBySource,script=script);sources=sources.map{if(it.id==source.id)replacement else it};vault.save(sources);message="已更新 ${meta.name}" }.onFailure{error="更新失败：${it.message}"} }}.padding(4.dp),color=Mint);Text("删除",Modifier.clickable{sources=sources.filterNot{it.id==source.id};vault.save(sources);message="已删除 ${source.name}"}.padding(4.dp),color=Mint)};Switch(source.enabled,{enabled->sources=sources.map{if(it.id==source.id)it.copy(enabled=enabled)else it};runCatching{vault.save(sources)}})}
         } }
     }
     if(showUrl) AlertDialog(onDismissRequest={showUrl=false},title={Text("导入音源 URL")},text={OutlinedTextField(url,{url=it},label={Text("https://…")},singleLine=true)},confirmButton={TextButton(onClick={

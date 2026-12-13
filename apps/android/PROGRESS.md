@@ -9,3 +9,15 @@
 - [ ] 仍需 MuMu 运行时逐页截图验收。网易云/QQ 外部歌单接口、用户配置的 LX 音源、WebDAV 服务以及设备 DSP 实现属于运行时外部条件；当前单测不能覆盖在线服务可用性或设备均衡器效果。
 - [x] `ANDROID_HOME=/data/android-sdk ./gradlew testDebugUnitTest assembleDebug` 通过；APK：`apps/android/app/build/outputs/apk/debug/app-debug.apk`。
 - [x] `git diff --check` 通过。
+
+## 安卓验收清单续跑（2026-12-13）
+
+- [x] QQ 匿名搜索改为 Windows 版同路径 `smartbox_new.fcg`，解析歌曲 mid/name/singer；修正了酷狗 mobilecdn 搜索字段与结构，并保留旧 Kugou 响应的映射兼容。
+- [x] LX 音源管理支持粘贴脚本全文导入；已有链接导入继续解析 metadata 并加密存储，列表增加按来源 URL 更新和删除操作。
+- [x] LX 播放直链使用 Range 探活，HTTP 错误或非音频响应会进入已有多音源与音质降级流程；质量顺序仍为 flac → 320k → 128k。
+- [x] 默认外观改为设计原则指定的雅致红白（#FA2D48 主色），保留六个既有主题选项。
+- [x] 真实接口自查（curl/urllib，关键词《晴天》）：网易云、QQ smartbox、酷我、酷狗 mobilecdn、咪咕均返回歌曲列表；QQ 结果含 mid `0039MnYb0qxYhV`，酷狗含 hash 与歌名/歌手字段。服务端响应可能随地区、限流与版权状态变化。
+- [x] 逻辑自查：稳定曲库键维持 `lx:{source}:{id}`；脚本和来源 URL 仍通过 SourceVault AES-GCM/Android Keystore 加密；更新失败保留旧记录并显示原因。
+- [x] `ANDROID_HOME=/data/android-sdk ./gradlew testDebugUnitTest assembleDebug` 通过；APK：`apps/android/app/build/outputs/apk/debug/app-debug.apk`。
+- [x] `git -c core.whitespace=cr-at-eol diff --check` 通过。
+- [ ] MuMu 实机播放、通知栏/锁屏控制及视觉截图尚未在本环境验证；这是本轮无法替代的设备验收项。
