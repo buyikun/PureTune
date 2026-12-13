@@ -28,3 +28,10 @@
 - [x] 复跑 `ANDROID_HOME=/data/android-sdk ./gradlew testDebugUnitTest assembleDebug`：BUILD SUCCESSFUL（41 actionable tasks，均为 up-to-date）。
 - [x] APK 产物：`apps/android/app/build/outputs/apk/debug/app-debug.apk`。
 - [ ] MuMu 实机播放、通知栏/锁屏控制和设计原则要求的截图对照仍未执行；当前环境未连接 Android 设备或模拟器，须由 MuMu 验收后才能写 DONE。
+
+## 续跑修整（2026-12-13）
+
+- [x] 对首页横幅、歌单卡片、迷你播放器与播放页残留深色/低对比颜色做雅致红白令牌收敛，搜索与音源错误文字改为浅底可读的错误色。
+- [x] `ANDROID_HOME=/data/android-sdk ./gradlew :app:testDebugUnitTest :app:assembleDebug` 通过；APK：`apps/android/app/build/outputs/apk/debug/app-debug.apk`。
+- [x] `git diff --check` 通过。
+- [ ] MuMu 实机播放、通知栏/锁屏控制及设计原则截图验收仍未完成；`/data/android-sdk/platform-tools/adb devices -l` 显示无已连接设备，不能据此写 DONE。
