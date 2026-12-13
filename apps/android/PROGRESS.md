@@ -59,3 +59,12 @@
 - [x] APK：`apps/android/app/build/outputs/apk/debug/app-debug.apk`。
 - [x] `/data/android-sdk/platform-tools/adb devices -l` 无已连接设备；本机 `/data` 可用空间约 2.9 GB，低于此前 AVD 创建 userdata 所需约 7.3 GB。
 - [ ] MuMu/模拟器上的实际播放、通知栏/锁屏控制及设计原则截图对照仍未验收。该设备验收是 BRIEF-ANDROID 的必要项，完成前不写 DONE。
+
+## 续跑复核（2026-12-13，当前会话）
+
+- [x] 阅读 `BRIEF-ANDROID.md`、`PROGRESS.md` 和近期 `git log`；已有实现和真实接口自查均有提交记录，本轮没有重做代码侧条目。
+- [x] 复核设计令牌 `docs/design-principles.md`、关键实现（五平台搜索、LX `musicUrl`、Media3 `MediaSession`）及稳定键相关代码。
+- [x] `ANDROID_HOME=/data/android-sdk ./gradlew :app:testDebugUnitTest :app:assembleDebug`：BUILD SUCCESSFUL（41 actionable tasks，均为 up-to-date）。
+- [x] `git -c core.whitespace=cr-at-eol diff --check` 通过；APK：`apps/android/app/build/outputs/apk/debug/app-debug.apk`（18 MB）。
+- [x] `/data/android-sdk/platform-tools/adb devices -l` 无已连接设备；`/data` 可用空间 2.9 GB，低于 Android 35 AVD userdata 所需约 7.3 GB。
+- [ ] MuMu/模拟器实际播放、后台与通知栏/锁屏控制、设计原则截图验收仍未完成。设备验收是 BRIEF-ANDROID 的必要项，故不写 DONE；接入 MuMu 或提供足够空间后继续。
