@@ -1,3 +1,5 @@
+using System.Net.Http;
+using System.Net.Http.Headers;
 using CloudLitePlayer.Models;
 
 namespace CloudLitePlayer.Services;
@@ -49,6 +51,55 @@ public sealed class LxPlaybackService
         _ => ["320k", "128k"]
     };
 
+
+    private static readonly HttpClient ProbeHttp = new() { Timeout = Timeout.InfiniteTimeSpan };
+
+    /// <summary>
+    /// 解析出的直链先探活：有些音源返回的链接已过期/403/其实是错误页，
+    /// 直接拿去播放只会「缓冲失败」。探活不过就当这次解析失败，继续换音源/音质。
+    /// 只取 1 字节，超时 8 秒；探活本身网络异常不误杀（返回 true 交给播放器）。
+    /// </summary>
+    private static async Task<bool> ProbeUrlAsync(string url, CancellationToken ct)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+            return false;
+        try
+        {
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            budget.CancelAfter(TimeSpan.FromSeconds(8));
+            using var req = new HttpRequestMessage(HttpMethod.Get, uri);
+            req.Headers.Range = new RangeHeaderValue(0, 0);
+            req.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+            if (uri.Host.Contains("qq.com", StringComparison.OrdinalIgnoreCase))
+                req.Headers.Referrer = new Uri("https://y.qq.com/");
+            using var resp = await ProbeHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, budget.Token).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                DiagnosticLogger.Warn("LXProbe", $"直链探活失败 {(int)resp.StatusCode} {uri.Host}");
+                return false;
+            }
+            var media = resp.Content.Headers.ContentType?.MediaType ?? "";
+            if (media.StartsWith("text/", StringComparison.OrdinalIgnoreCase) ||
+                media.Contains("json", StringComparison.OrdinalIgnoreCase) ||
+                media.Contains("html", StringComparison.OrdinalIgnoreCase))
+            {
+                DiagnosticLogger.Warn("LXProbe", $"直链探活非音频 {media} {uri.Host}");
+                return false;
+            }
+            return true;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            DiagnosticLogger.Warn("LXProbe", $"直链探活超时 {uri.Host}");
+            return false;
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLogger.Warn("LXProbe", $"直链探活异常 {uri.Host}: {ex.Message}");
+            return false;
+        }
+    }
+
     public async Task<(string? Url, string? ActualQuality, string? Error, IReadOnlyList<LxPlaybackAttempt> Attempts)> ResolveAsync(TrackItem track, string quality, CancellationToken ct, string? startAfterScript = null)
     {
         var candidates = _getScripts().Where(x => x.Metadata.Enabled && x.Metadata.Sources.Contains(track.LXSourceId, StringComparer.Ordinal))
@@ -76,6 +127,8 @@ public sealed class LxPlaybackService
                 try
                 {
                     var url = await _resolve(source, track, requested, budget.Token).WaitAsync(budget.Token).ConfigureAwait(false);
+                    if (!await ProbeUrlAsync(url, ct).ConfigureAwait(false))
+                    { attempts.Add(new LxPlaybackAttempt(source.Metadata.Name, null, $"{requested}：直链探活失败")); continue; }
                     attempts.Add(new LxPlaybackAttempt(source.Metadata.Name, url, $"命中音质：{requested}"));
                     return (url, requested, null, attempts);
                 }
@@ -122,6 +175,8 @@ public sealed class LxPlaybackService
             try
             {
                 var url = await _resolve(script, track, requested, budget.Token).WaitAsync(budget.Token).ConfigureAwait(false);
+                if (!await ProbeUrlAsync(url, ct).ConfigureAwait(false))
+                { attempts.Add(new(script.Metadata.Name, null, $"{requested}：直链探活失败")); continue; }
                 attempts.Add(new LxPlaybackAttempt(script.Metadata.Name, url, $"命中音质：{requested}"));
                 return (url, requested, null, attempts, track);
             }

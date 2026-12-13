@@ -241,9 +241,10 @@ public sealed class BassGaplessEngine : IDisposable
         {
             // 按实际 URL 域名决定自定义 Header（避免 QQ→网易云兜底直链误带 y.qq.com Referer 被 403）
             bool isQqCdn = url.Contains("qq.com", StringComparison.OrdinalIgnoreCase);
+            // 所有 CDN 都带浏览器 UA：不少节点按 UA 拦截 BASS 默认标识，表现为 FileOpen
             string bassUrl = isQqCdn
                 ? $"{url}\r\nReferer: https://y.qq.com/\r\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36\r\n"
-                : url;
+                : $"{url}\r\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36\r\n";
             handle = Bass.CreateStream(bassUrl, 0, BassFlags.Decode | BassFlags.Float, null, IntPtr.Zero);
         }
 
@@ -387,7 +388,7 @@ public sealed class BassGaplessEngine : IDisposable
 
         if (newHandle == 0)
         {
-            DiagnosticLogger.Error("BASS", $"CreateDecodeStream failed ({track.Name}): {err}");
+            DiagnosticLogger.Error("BASS", $"CreateDecodeStream failed ({track.Name}): {err} host={(Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host : "?")}");
             PlaybackFailed?.Invoke(track, url, $"BASS 解码失败 ({err})");
             return false;
         }
