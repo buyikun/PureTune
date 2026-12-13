@@ -6921,24 +6921,15 @@ public partial class MainWindow : Window
             if (myMon != fgMon)
                 return false;
 
-            // 2a. 全屏状态（Chrome F11 / 视频全屏 / 无边框全屏游戏）或同屏最大化窗口（如最大化 Chrome 成为焦点）
-            if ((hasQuns && (quns == 2 || quns == 4)) || IsZoomed(fgHwnd))
+            // 2a. 真全屏状态（Chrome F11 / 视频全屏 / 无边框全屏游戏）。
+            // 注意：同屏最大化窗口（如最大化 Chrome 成为焦点）不算遮挡——
+            // 播放器窗口仍可能露在旁边可见，误判会让界面白屏。
+            if (hasQuns && (quns == 2 || quns == 4))
                 return true;
 
-            // 3. 几何判定：前景窗口铺满工作区/整屏，或完全盖住播放器窗口区域
+            // 3. 几何判定：前景窗口完全盖住播放器窗口区域才算遮挡
             if (GetWindowRect(fgHwnd, out RECT fgRect))
             {
-                var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-                if (GetMonitorInfo(myMon, ref mi))
-                {
-                    int workW = mi.rcWork.Right - mi.rcWork.Left;
-                    int workH = mi.rcWork.Bottom - mi.rcWork.Top;
-                    int fgW = fgRect.Right - fgRect.Left;
-                    int fgH = fgRect.Bottom - fgRect.Top;
-                    if (workW > 0 && workH > 0 && fgW >= workW - 16 && fgH >= workH - 16)
-                        return true;
-                }
-
                 if (GetWindowRect(myHwnd, out RECT myRect) &&
                     fgRect.Left <= myRect.Left + 8 &&
                     fgRect.Top <= myRect.Top + 8 &&
@@ -6972,18 +6963,21 @@ public partial class MainWindow : Window
             PauseAmbientMotion();
             _idleTrimTimer.Stop();
 
-            // 隐藏底层主壳体，彻底阻断隐藏态下 VisualBrush + BlurEffect + 均衡器重绘（CPU 压至 ~0.1%-0.3%）
-            MainShellGrid.Visibility = Visibility.Hidden;
-
-            _playlistMemoryCache.Clear();
-            ReleaseHiddenArtistVisuals();
-            _imageCache.ClearLargePool();
-            _lastSoftMeshBitmap = null;
-            BigCoverPrevImage.Source = null;
-            BigCoverImage.Source = null;
-            LyricsMeshPrevImage.Source = null;
-            LyricsMeshImage1.Source = null;
-            LyricsMeshImage2.Source = null;
+            // 不再隐藏主壳体：窗口还露在屏幕上时隐藏只会剩白底，很丑。
+            // 省电靠停动效/定时器/后台模式实现，界面保持原样冻结即可。
+            // 视觉资源释放只在最小化（窗口确定不可见）时做，避免切回来封面空白。
+            if (WindowState == WindowState.Minimized)
+            {
+                _playlistMemoryCache.Clear();
+                ReleaseHiddenArtistVisuals();
+                _imageCache.ClearLargePool();
+                _lastSoftMeshBitmap = null;
+                BigCoverPrevImage.Source = null;
+                BigCoverImage.Source = null;
+                LyricsMeshPrevImage.Source = null;
+                LyricsMeshImage1.Source = null;
+                LyricsMeshImage2.Source = null;
+            }
             if (!showDesktopLyrics)
                 ReleaseLyricsCache();
             else if (WindowState == WindowState.Minimized)
