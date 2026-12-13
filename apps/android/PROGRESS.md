@@ -21,3 +21,10 @@
 - [x] `ANDROID_HOME=/data/android-sdk ./gradlew testDebugUnitTest assembleDebug` 通过；APK：`apps/android/app/build/outputs/apk/debug/app-debug.apk`。
 - [x] `git -c core.whitespace=cr-at-eol diff --check` 通过。
 - [ ] MuMu 实机播放、通知栏/锁屏控制及视觉截图尚未在本环境验证；这是本轮无法替代的设备验收项。
+
+## 续跑复核（2026-12-13）
+
+- [x] 对照 BRIEF-ANDROID.md、此前进度和 `git log -- apps/android` 复核；截至 `e72c2e9`，代码侧清单条目均已有对应提交，未发现应重做的已完成项。
+- [x] 复跑 `ANDROID_HOME=/data/android-sdk ./gradlew testDebugUnitTest assembleDebug`：BUILD SUCCESSFUL（41 actionable tasks，均为 up-to-date）。
+- [x] APK 产物：`apps/android/app/build/outputs/apk/debug/app-debug.apk`。
+- [ ] MuMu 实机播放、通知栏/锁屏控制和设计原则要求的截图对照仍未执行；当前环境未连接 Android 设备或模拟器，须由 MuMu 验收后才能写 DONE。
