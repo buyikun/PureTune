@@ -43,3 +43,11 @@
 - [x] APK：`apps/android/app/build/outputs/apk/debug/app-debug.apk`（约 17.2 MB）。
 - [x] 设备探测：`/data/android-sdk/platform-tools/adb devices -l` 当前无已连接设备。
 - [ ] MuMu 实机播放、通知栏/锁屏控制与设计原则截图对照仍未完成；需要连接 MuMu 后验收，故本文件暂不写 DONE。
+
+## 续跑设备检查（2026-12-13）
+
+- [x] 检查 `/data/android-sdk/platform-tools/adb devices -l`：当前没有连接设备。
+- [x] 尝试启动本地 `PureTuneHeadless` Android 35 AVD：模拟器因数据分区需要约 7.3 GB、当前磁盘仅余约 2.9 GB 而无法创建 userdata；未能进入应用进行设备侧验收。
+- [x] `ANDROID_HOME=/data/android-sdk ./gradlew :app:testDebugUnitTest :app:assembleDebug`：BUILD SUCCESSFUL（41 actionable tasks，均为 up-to-date）。APK：`apps/android/app/build/outputs/apk/debug/app-debug.apk`。
+- [x] 代码与提交复核：此前的五平台搜索、LX 导入/解析、播放控制和红白界面均已有对应实现与提交，本次未重复修改。
+- [ ] MuMu 实机播放、通知栏/锁屏控制及设计原则截图对照仍待执行；需连接 MuMu（或提供足够磁盘空间启动 AVD）后完成，当前不写 DONE。
